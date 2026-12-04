@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { loadPublicWidget, VISITOR_ID } from "@/lib/public-widget";
 import { listPublicMessages } from "@/lib/answer/service";
-import { subscribe, type ConversationEvent } from "@/lib/realtime/bus";
+import { realtimeReady, subscribe, type ConversationEvent } from "@/lib/realtime/bus";
 
 const HEARTBEAT_MS = 25_000;
 
@@ -20,6 +20,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
   });
   if (!convo) return NextResponse.json({ error: "Conversation not found." }, { status: 404, headers: found.cors });
   const after = req.headers.get("last-event-id") ?? url.searchParams.get("after");
+  try {
+    await realtimeReady();
+  } catch {
+    return NextResponse.json({ error: "Live updates are unavailable. Retrying." }, { status: 503, headers: { ...found.cors, "Retry-After": "3" } });
+  }
 
   const encoder = new TextEncoder();
   let cleanup = () => {};
@@ -40,9 +45,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
           if (sent.has(e.message.id)) return;
           sent.add(e.message.id);
           send(e, e.message.id);
-        } else send(e);
+        } else if (e.type !== "typing" || e.from === "agent") send(e);
       };
-      const unsubscribe = subscribe(convo.id, (e) => (buffer ? buffer.push(e) : forward(e)));
+      const close = () => {
+        cleanup();
+        try {
+          controller.close();
+        } catch {}
+      };
+      // If the LISTEN connection drops, close: the client reconnects and resumes from Last-Event-ID.
+      const unsubscribe = subscribe(convo.id, (e) => (buffer ? buffer.push(e) : forward(e)), close);
       const ping = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
@@ -54,12 +66,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
         clearInterval(ping);
         unsubscribe();
       };
-      req.signal.addEventListener("abort", () => {
-        cleanup();
-        try {
-          controller.close();
-        } catch {}
-      });
+      req.signal.addEventListener("abort", close);
 
       controller.enqueue(encoder.encode("retry: 3000\n\n"));
       send({ type: "ready", status: convo.status });

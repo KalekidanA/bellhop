@@ -3,11 +3,19 @@ import { PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { switchWorkspace } from "./actions";
 import { ProfileForm, WorkspaceForm } from "./forms";
+import { AlertChannels, NotificationSettings } from "./alerts";
+import { db } from "@/lib/db";
+import { getPlanLimits } from "@/lib/plan";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { workspace, user, membership, memberships } = await getCurrentWorkspace();
+  const channels = await db.alertChannel.findMany({
+    where: { workspaceId: workspace.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, kind: true, target: true, onEscalation: true, onLowConfidence: true, onOfflineMessage: true },
+  });
   return (
     <>
       <PageHeader title="Settings" />
@@ -15,6 +23,15 @@ export default async function SettingsPage() {
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-4 text-lg">Workspace</h2>
           <WorkspaceForm name={workspace.name} disabled={!canManage(membership.role)} />
+        </section>
+        <section className="rounded-xl border border-line bg-card p-5">
+          <h2 className="mb-4 text-lg">Notifications</h2>
+          <NotificationSettings />
+        </section>
+        <section className="rounded-xl border border-line bg-card p-5">
+          <h2 className="mb-1 text-lg">Alerts</h2>
+          <p className="mb-4 text-sm text-stone">Where to send escalations, low-confidence answers and messages that arrive while nobody is online.</p>
+          <AlertChannels channels={channels} manage={canManage(membership.role)} slackAllowed={getPlanLimits(workspace).slackAlerts} />
         </section>
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-4 text-lg">Profile</h2>

@@ -2,15 +2,16 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { redactError } from "@/lib/ai/keys";
 
-export type JobKind = "index_source" | "embed_workspace" | "notify_escalation";
+export type JobKind = "index_source" | "embed_workspace" | "notify_escalation" | "deliver_alert";
 type JobRow = { id: string; kind: string; payload: Prisma.JsonValue; attempts: number };
 type Handler = (payload: Record<string, string>) => Promise<void>;
 
 const MAX_ATTEMPTS = 3;
 const STALE_MINUTES = 15;
 
-/** Queue a job unless an identical one is already waiting. */
-export async function enqueueJob(kind: JobKind, payload: Record<string, string>) {
+/** Queue a job unless one with the same first payload value is already waiting (`dedupe: false` always queues). */
+export async function enqueueJob(kind: JobKind, payload: Record<string, string>, { dedupe = true } = {}) {
+  if (!dedupe) return void (await db.job.create({ data: { kind, payload } }));
   const [key, value] = Object.entries(payload)[0]!;
   const waiting = await db.job.findFirst({
     where: { kind, status: "QUEUED", payload: { path: [key], equals: value } },

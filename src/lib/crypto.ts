@@ -45,3 +45,18 @@ export function decryptSecret(sealed: Sealed, aad: string, source?: NodeJS.Proce
 
 export const needsReencrypt = (keyVersion: number, source?: NodeJS.ProcessEnv) =>
   keyVersion !== keyring(source).current;
+
+const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64url");
+const unb64 = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
+
+/** Seals a short secret into one string column: `v<version>.<iv>.<tag>.<ciphertext>`. */
+export function sealString(plaintext: string, aad: string, source?: NodeJS.ProcessEnv) {
+  const s = encryptSecret(plaintext, aad, source);
+  return `v${s.keyVersion}.${b64(s.iv)}.${b64(s.authTag)}.${b64(s.ciphertext)}`;
+}
+
+export function openString(sealed: string, aad: string, source?: NodeJS.ProcessEnv) {
+  const m = /^v(\d+)\.([\w-]+)\.([\w-]+)\.([\w-]*)$/.exec(sealed);
+  if (!m) throw new Error("Malformed sealed value.");
+  return decryptSecret({ keyVersion: Number(m[1]), iv: unb64(m[2]!), authTag: unb64(m[3]!), ciphertext: unb64(m[4]!) }, aad, source);
+}

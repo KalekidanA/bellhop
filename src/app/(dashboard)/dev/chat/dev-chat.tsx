@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
-import type { ConversationEvent, PublicMessage } from "@/lib/realtime/bus";
+import type { ConversationEvent, PublicMessage } from "@/lib/realtime/events";
 import { devAgentAction } from "./actions";
 
 type Draft = { id: string; text: string };

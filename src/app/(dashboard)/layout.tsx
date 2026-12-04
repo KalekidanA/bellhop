@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BellMark } from "@/components/logo";
 import { MobileNav, SideNav } from "@/components/nav";
+import { RealtimeProvider } from "@/components/realtime";
 import { getCurrentWorkspace } from "@/lib/auth";
 import { logout } from "../(auth)/actions";
 
@@ -32,7 +33,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </Link>
         <MobileNav />
       </header>
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10">
+        <RealtimeProvider>{children}</RealtimeProvider>
+      </main>
     </div>
   );
 }

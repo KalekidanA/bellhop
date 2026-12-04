@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { decryptSecret, encryptSecret, needsReencrypt } from "./crypto";
+import { decryptSecret, encryptSecret, needsReencrypt, openString, sealString } from "./crypto";
 
 const k1 = randomBytes(32).toString("base64");
 const k2 = randomBytes(32).toString("base64");
@@ -40,5 +40,14 @@ describe("AES-256-GCM secrets", () => {
   it("refuses missing or short keys", () => {
     expect(() => encryptSecret("x", "a", {} as unknown as NodeJS.ProcessEnv)).toThrow(/not set/);
     expect(() => encryptSecret("x", "a", { ENCRYPTION_KEY: "c2hvcnQ=" } as unknown as NodeJS.ProcessEnv)).toThrow(/32 bytes/);
+  });
+
+  it("seals a secret into one string column and binds it to its AAD", () => {
+    const sealed = sealString("whsec_abc", "alertsecret:ch1", env1);
+    expect(sealed).toMatch(/^v1\./);
+    expect(sealed).not.toContain("whsec");
+    expect(openString(sealed, "alertsecret:ch1", env1)).toBe("whsec_abc");
+    expect(() => openString(sealed, "alertsecret:ch2", env1)).toThrow();
+    expect(() => openString("junk", "alertsecret:ch1", env1)).toThrow();
   });
 });

@@ -6,6 +6,12 @@ import { z } from "zod";
 import { getCurrentWorkspace, requireRole, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createWorkspace } from "@/lib/workspace";
+import { getPlanLimits } from "@/lib/plan";
+import { sealString } from "@/lib/crypto";
+import { sendEmail } from "@/lib/email";
+import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { sendSlack, sendWebhook, webhookSecretAad } from "@/lib/alerts";
+import { newWebhookSecret } from "@/lib/webhook-signing";
 import type { FormState } from "../../(auth)/actions";
 
 const name = z.string().trim().min(1, "Name can't be empty.").max(100);
@@ -45,4 +51,90 @@ export async function switchWorkspace(form: FormData) {
   });
   if (member) await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: workspaceId } });
   redirect("/inbox");
+}
+
+// ---- Alert channels (Phase 5) ----
+
+export type AlertFormState = { error?: string; ok?: string; secret?: string } | undefined;
+
+const SLACK_URL = /^https:\/\/hooks\.slack\.com\/services\/[\w/]+$/;
+
+async function webhookUrlError(raw: string) {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "Enter a full URL, like https://example.com/hooks/bellhop.";
+  }
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && process.env.NODE_ENV !== "production")) return "Webhook URLs must use https.";
+  try {
+    await assertPublicHost(url);
+  } catch (err) {
+    return err instanceof Error ? err.message : "That URL can't be used.";
+  }
+  return null;
+}
+
+export async function addAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const kind = z.enum(["EMAIL", "WEBHOOK", "SLACK"]).safeParse(form.get("kind"));
+  const target = String(form.get("target") ?? "").trim();
+  if (!kind.success) return { error: "Pick a channel type." };
+  if (kind.data === "EMAIL" && !z.email().max(254).safeParse(target).success) return { error: "Enter a valid email address." };
+  if (kind.data === "SLACK") {
+    if (!getPlanLimits(workspace).slackAlerts) return { error: "Slack alerts are part of Pro." };
+    if (!SLACK_URL.test(target)) return { error: "Paste a Slack incoming webhook URL (https://hooks.slack.com/services/…)." };
+  }
+  if (kind.data === "WEBHOOK") {
+    const problem = await webhookUrlError(target);
+    if (problem) return { error: problem };
+  }
+  const toggles = {
+    onEscalation: form.get("onEscalation") === "on",
+    onLowConfidence: form.get("onLowConfidence") === "on",
+    onOfflineMessage: form.get("onOfflineMessage") === "on",
+  };
+  if ((await db.alertChannel.count({ where: { workspaceId: workspace.id } })) >= 20) return { error: "That's the limit of 20 alert channels." };
+  const channel = await db.alertChannel.create({ data: { workspaceId: workspace.id, kind: kind.data, target, ...toggles } });
+  revalidatePath("/settings");
+  if (kind.data !== "WEBHOOK") return { ok: "Alert channel added." };
+  const secret = newWebhookSecret();
+  await db.alertChannel.update({ where: { id: channel.id }, data: { secret: sealString(secret, webhookSecretAad(channel.id)) } });
+  return { ok: "Webhook added. Copy the signing secret now; it won't be shown again.", secret };
+}
+
+export async function deleteAlertChannel(form: FormData) {
+  const { workspace } = await requireRole("ADMIN");
+  await db.alertChannel.deleteMany({ where: { id: String(form.get("id")), workspaceId: workspace.id } });
+  revalidatePath("/settings");
+}
+
+export async function rotateWebhookSecret(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const channel = await db.alertChannel.findFirst({ where: { id: String(form.get("id")), workspaceId: workspace.id, kind: "WEBHOOK" } });
+  if (!channel) return { error: "Webhook not found." };
+  const secret = newWebhookSecret();
+  await db.alertChannel.update({ where: { id: channel.id }, data: { secret: sealString(secret, webhookSecretAad(channel.id)) } });
+  return { ok: "New secret. The old one stops working now.", secret };
+}
+
+export async function testAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const channel = await db.alertChannel.findFirst({ where: { id: String(form.get("id")), workspaceId: workspace.id } });
+  if (!channel) return { error: "Channel not found." };
+  try {
+    if (channel.kind === "EMAIL") {
+      await sendEmail({ to: channel.target, subject: `[${workspace.name}] Test alert from Bellhop`, text: "Alerts for this workspace will arrive here." });
+    } else if (channel.kind === "WEBHOOK") {
+      const id = `evt_test_${Date.now()}`;
+      const body = JSON.stringify({ id, type: "ping", created: Math.floor(Date.now() / 1000), data: { workspace: { id: workspace.id, name: workspace.name } } });
+      await sendWebhook(channel, body, "ping", id);
+    } else {
+      if (!getPlanLimits(workspace).slackAlerts) return { error: "Slack alerts are part of Pro." };
+      await sendSlack(channel.target, `Test alert from Bellhop for *${workspace.name}*. You're all set.`);
+    }
+  } catch (err) {
+    return { error: `Test failed: ${err instanceof Error ? err.message : "unknown error"}` };
+  }
+  return { ok: "Test sent." };
 }

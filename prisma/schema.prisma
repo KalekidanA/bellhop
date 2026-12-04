@@ -130,6 +130,8 @@ model Membership {
   userId      String
   workspaceId String
   role        Role      @default(AGENT)
+  /// Bumped by the inbox stream heartbeat; "online" = seen in the last 60s.
+  lastSeenAt  DateTime?
   createdAt   DateTime  @default(now())
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -265,6 +267,7 @@ model Conversation {
   country          String?
   lastMessageAt    DateTime           @default(now())
   unreadForTeam    Boolean            @default(false)
+  offlineAlertedAt DateTime?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -302,6 +305,8 @@ model AlertChannel {
   onEscalation     Boolean   @default(true)
   onLowConfidence  Boolean   @default(true)
   onOfflineMessage Boolean   @default(true)
+  /// WEBHOOK signing secret, AES-256-GCM sealed (see sealString).
+  secret           String?
   createdAt        DateTime  @default(now())
   workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 

@@ -21,7 +21,7 @@ function isPrivateIp(ip: string) {
 }
 
 // Blocks crawling internal addresses (SSRF). ALLOW_PRIVATE_CRAWL=1 is for local tests only.
-async function assertPublicHost(url: URL) {
+export async function assertPublicHost(url: URL) {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new FetchError("Only http(s) URLs can be crawled.");
   if (process.env.ALLOW_PRIVATE_CRAWL === "1") return;
   const host = url.hostname.replace(/^\[|\]$/g, "");

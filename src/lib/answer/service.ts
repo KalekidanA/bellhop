@@ -4,36 +4,20 @@ import { db } from "@/lib/db";
 import { chat } from "@/lib/ai/provider";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError } from "@/lib/ai/credentials";
 import { retrieve } from "@/lib/knowledge/retrieve";
-import { notifyEscalation } from "@/lib/alerts";
-import { publish, type PublicMessage } from "@/lib/realtime/bus";
+import { notifyEscalation, notifyOfflineIfNobodyHere } from "@/lib/alerts";
+import { publishConversationSummary } from "@/lib/inbox";
+import { publish } from "@/lib/realtime/bus";
+import { messageSelect, toPublicMessage } from "@/lib/messages";
+
+export { toPublicMessage };
 import type { Prisma } from "@/generated/prisma/client";
-import { buildMessages, buildSystemPrompt, type Citation } from "./prompt";
+import { buildMessages, buildSystemPrompt } from "./prompt";
 import { aiMayAnswer, isHumanRequest, type EscalationReason } from "./rules";
 import { consumeAnswer } from "./stream";
 
 const HANDOFF_NOTE = "I've asked someone from the team to join. They'll reply right here.";
 const FALLBACK_NOTE = "Sorry, I can't answer that right now. I've passed your message to the team and someone will reply here soon.";
 const ANSWER_TIMEOUT_MS = 90_000;
-
-const messageSelect = {
-  id: true,
-  sender: true,
-  content: true,
-  citations: true,
-  createdAt: true,
-  author: { select: { name: true } },
-} as const satisfies Prisma.MessageSelect;
-
-type MessageRow = Prisma.MessageGetPayload<{ select: typeof messageSelect }>;
-
-export const toPublicMessage = (m: MessageRow): PublicMessage => ({
-  id: m.id,
-  sender: m.sender,
-  content: m.content,
-  citations: (m.citations as Citation[] | null) ?? [],
-  authorName: m.sender === "AGENT" ? (m.author?.name ?? "Team") : null,
-  createdAt: m.createdAt.toISOString(),
-});
 
 export async function listPublicMessages(conversationId: string, afterId?: string | null) {
   const after = afterId ? await db.message.findFirst({ where: { id: afterId, conversationId }, select: { createdAt: true } }) : null;
@@ -49,7 +33,9 @@ export async function listPublicMessages(conversationId: string, afterId?: strin
 async function addMessage(conversationId: string, data: Omit<Prisma.MessageUncheckedCreateInput, "conversationId">, draftId?: string) {
   const row = await db.message.create({ data: { conversationId, ...data }, select: messageSelect });
   const message = toPublicMessage(row);
-  publish(conversationId, { type: "message", message, draftId });
+  void publish(conversationId, { type: "message", message, draftId });
+  if (data.sender !== "VISITOR") await db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
+  await publishConversationSummary(conversationId);
   return message;
 }
 
@@ -60,7 +46,7 @@ export async function escalate(conversationId: string, reason: EscalationReason,
     data: { status: "NEEDS_HUMAN", escalationReason: reason, unreadForTeam: true },
   });
   if (!count) return false;
-  publish(conversationId, { type: "status", status: "NEEDS_HUMAN" });
+  void publish(conversationId, { type: "status", status: "NEEDS_HUMAN" });
   await addMessage(conversationId, { sender: "SYSTEM", content: note });
   await notifyEscalation({ id: conversationId }, reason);
   return true;
@@ -111,7 +97,7 @@ export async function postVisitorMessage(widget: { id: string; workspaceId: stri
           unreadForTeam: true,
         },
       });
-  if (existing?.status === "RESOLVED") publish(conversation.id, { type: "status", status: "AI_HANDLING" });
+  if (existing?.status === "RESOLVED") void publish(conversation.id, { type: "status", status: "AI_HANDLING" });
 
   const message = await addMessage(conversation.id, { sender: "VISITOR", content: input.content });
 
@@ -119,6 +105,7 @@ export async function postVisitorMessage(widget: { id: string; workspaceId: stri
     await escalate(conversation.id, "visitor_request");
     return { conversationId: conversation.id, message, aiWillAnswer: false };
   }
+  if (!aiMayAnswer(conversation.status)) await notifyOfflineIfNobodyHere(conversation.id);
   return { conversationId: conversation.id, message, aiWillAnswer: aiMayAnswer(conversation.status) };
 }
 
@@ -191,7 +178,6 @@ async function answer(conversationId: string) {
     },
     draftId,
   );
-  await db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date() } });
   await clearAiError(convo.workspaceId);
   if (result.escalation) await escalate(conversationId, result.escalation);
 }
