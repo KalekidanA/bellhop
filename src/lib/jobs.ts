@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { redactError } from "@/lib/ai/keys";
 
-export type JobKind = "index_source" | "embed_workspace";
+export type JobKind = "index_source" | "embed_workspace" | "notify_escalation";
 type JobRow = { id: string; kind: string; payload: Prisma.JsonValue; attempts: number };
 type Handler = (payload: Record<string, string>) => Promise<void>;
 

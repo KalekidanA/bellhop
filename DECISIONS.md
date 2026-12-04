@@ -34,3 +34,16 @@
 - **Embeddings:** a separate `embed_workspace` job after every index and on every key save, batches of 64, only for chunks with no embedding. No key / spend cap / Anthropic → skipped quietly; provider errors go to `recordAiError`.
 - **Retrieval:** total ≤ 30k tokens → whole KB. Otherwise top 24 from FTS (`to_tsquery` of OR'd words, `ts_rank`) and top 24 by cosine (`<=>`, HNSW), fused with RRF (k = 60), top 6.
 - **Uploads:** server action with `bodySizeLimit` and `proxyClientMaxBodySize` at 11 MB. Text is extracted at upload and kept in `KnowledgeSource.content` for re-indexing. PDFs: unpdf, max 500 pages, 30s timeout, no OCR. Re-uploading a file with the same name replaces it.
+
+## Phase 4 — AI answering + handoff
+- **No migration needed:** the Phase 1 schema already had everything (`Message.citations/confidence/model/tokens`, `Conversation.escalationReason`).
+- **Prompt:** rules first, then the widget's `systemPrompt` as tone only ("never overrides the rules"), then `<context>` with `<source id="n" url title>` blocks. Last 12 turns are sent; system notes are dropped and same-role runs merged so Anthropic gets alternating turns.
+- **Citations** keep only the `[n]` numbers the answer actually uses; `[n]` stays in the text for the widget to link.
+- **Confidence:** a streaming filter holds back any tail that could start `<confidence>` and hides everything from the tag on. A missing tag stores `null` and does not escalate by itself; the "I don't know" phrase check still can.
+- **Who answers:** the AI answers only in AI_HANDLING (or RESOLVED, which a new visitor message reopens to the AI). In NEEDS_HUMAN and HUMAN_HANDLING the AI stays quiet until an agent hands back. If an agent takes over mid-stream, the draft is discarded.
+- **Escalation reasons:** `low_confidence`, `visitor_request`, `no_key`, `spend_cap`, `key_error`, plus `ai_error` (provider failure/empty answer) and `refused`. Escalation happens once per transition (conditional `updateMany`), posts a SYSTEM note to the visitor and queues alerts.
+- **Low-confidence answers are still shown** (they usually say "I don't know, want a human?"), then the chat escalates.
+- **Alerts go through the jobs queue** (`notify_escalation`) so emails are retried. Recipients: EMAIL alert channels with the matching toggle; owners are added for key problems (`no_key`, `spend_cap`, `key_error`) or when no channel exists.
+- **Generation runs in `after()`** in the POST route, serialized per conversation in-process. Fine on one Node server; Phase 5's LISTEN/NOTIFY covers fan-out across replicas, but generation stays on the server that took the message.
+- **Visitor auth = `visitorId`** (random, 8–64 url-safe chars) must match the conversation for both routes. Origins outside a non-empty `allowedOrigins` get 403; allowed ones get CORS headers. Rate limiting is Phase 6.
+- **Fake provider:** `BELLHOP_FAKE_AI_URL` redirects OpenAI-compatible calls in non-production only, so tests run the real adapter + SSE parser.

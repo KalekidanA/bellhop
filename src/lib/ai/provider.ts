@@ -15,6 +15,11 @@ const OPENAI_COMPAT_BASE: Record<Exclude<AiProvider, "ANTHROPIC">, string> = {
   OPENROUTER: "https://openrouter.ai/api/v1",
 };
 
+export // Dev/test only: point OpenAI-compatible calls at a local fake provider.
+const compatBase = (provider: AiProvider) =>
+  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_AI_URL) ||
+  OPENAI_COMPAT_BASE[provider as keyof typeof OPENAI_COMPAT_BASE];
+
 export class AiProviderError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -66,7 +71,7 @@ export async function* parseSse(body: ReadableStream<Uint8Array>) {
 }
 
 async function* chatOpenAICompat(cred: ProviderCredential, req: ChatRequest): AsyncGenerator<ChatEvent> {
-  const base = OPENAI_COMPAT_BASE[cred.provider as keyof typeof OPENAI_COMPAT_BASE];
+  const base = compatBase(cred.provider);
   const res = await providerFetch(`${base}/chat/completions`, {
     method: "POST",
     headers: compatHeaders(cred),
@@ -140,7 +145,7 @@ export const supportsEmbeddings = (cred: Pick<ProviderCredential, "provider" | "
 
 export async function embed(cred: ProviderCredential, input: string[]): Promise<number[][]> {
   if (!supportsEmbeddings(cred)) throw new AiProviderError("This AI key can't create embeddings.");
-  const base = OPENAI_COMPAT_BASE[cred.provider as keyof typeof OPENAI_COMPAT_BASE];
+  const base = compatBase(cred.provider);
   const res = await providerFetch(`${base}/embeddings`, {
     method: "POST",
     headers: compatHeaders(cred),
