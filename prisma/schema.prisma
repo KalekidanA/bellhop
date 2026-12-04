@@ -214,7 +214,11 @@ model KnowledgeSource {
   contentHash String?
   status      KnowledgeStatus     @default(QUEUED)
   pageCount   Int                 @default(0)
+  title       String?
+  /// Extracted text of an uploaded file (kept so it can be re-indexed).
+  content     String?
   error       String?
+  indexedAt   DateTime?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -241,6 +245,7 @@ model KnowledgeChunk {
 
   @@index([workspaceId])
   @@index([sourceId])
+  @@index([sourceId, url])
   @@index([tsv], type: Gin, map: "KnowledgeChunk_tsv_idx")
 }
 
@@ -301,4 +306,26 @@ model AlertChannel {
   workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Job {
+  id        String    @id @default(cuid())
+  kind      String
+  payload   Json
+  status    JobStatus @default(QUEUED)
+  attempts  Int       @default(0)
+  runAt     DateTime  @default(now())
+  lockedAt  DateTime?
+  error     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, runAt])
 }

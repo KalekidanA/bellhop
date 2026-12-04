@@ -4,6 +4,7 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import type { AiProvider, CredentialSource } from "@/generated/prisma/enums";
 import { last4, redactError } from "./keys";
 import { DEFAULT_CHAT_MODEL, DEFAULT_EMBED_MODEL } from "./models";
+import { enqueueJob } from "@/lib/jobs";
 import { openRouterMonthlySpend } from "./openrouter";
 import type { ProviderCredential } from "./provider";
 
@@ -33,6 +34,8 @@ export async function storeCredential(opts: {
     create: { workspaceId: opts.workspaceId, ...data },
     update: data,
   });
+  // A new key may be able to embed chunks that were indexed without one.
+  await enqueueJob("embed_workspace", { workspaceId: opts.workspaceId });
 }
 
 export type AiUnavailableReason = "no_key" | "spend_cap" | "key_error";
