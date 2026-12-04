@@ -1,0 +1,304 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Plan {
+  FREE
+  PRO
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+enum AiProvider {
+  OPENROUTER
+  OPENAI
+  ANTHROPIC
+}
+
+enum CredentialSource {
+  OAUTH_PKCE
+  MANUAL
+}
+
+enum KnowledgeSourceType {
+  WEBSITE
+  PAGE
+  PDF
+  MARKDOWN
+  TEXT
+}
+
+enum KnowledgeStatus {
+  QUEUED
+  CRAWLING
+  INDEXING
+  READY
+  FAILED
+}
+
+enum ConversationStatus {
+  AI_HANDLING
+  NEEDS_HUMAN
+  HUMAN_HANDLING
+  RESOLVED
+}
+
+enum MessageSender {
+  VISITOR
+  AI
+  AGENT
+  SYSTEM
+}
+
+enum AlertKind {
+  EMAIL
+  WEBHOOK
+  SLACK
+}
+
+model User {
+  id            String           @id @default(cuid())
+  email         String           @unique
+  name          String?
+  passwordHash  String?
+  emailVerified DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  sessions      Session[]
+  memberships   Membership[]
+  assigned      Conversation[]   @relation("AssignedConversations")
+  messages      Message[]
+  magicLinks    MagicLinkToken[]
+}
+
+model Session {
+  id                String   @id @default(cuid())
+  tokenHash         String   @unique
+  userId            String
+  activeWorkspaceId String?
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MagicLinkToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Workspace {
+  id                   String            @id @default(cuid())
+  name                 String
+  plan                 Plan              @default(FREE)
+  stripeCustomerId     String?           @unique
+  stripeSubscriptionId String?           @unique
+  planRenewsAt         DateTime?
+  referralCode         String            @unique
+  referredByCode       String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  memberships          Membership[]
+  invites              Invite[]
+  aiCredential         AiCredential?
+  oauthStates          OAuthState[]
+  widgets              Widget[]
+  knowledgeSources     KnowledgeSource[]
+  knowledgeChunks      KnowledgeChunk[]
+  conversations        Conversation[]
+  alertChannels        AlertChannel[]
+}
+
+model Membership {
+  id          String    @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        Role      @default(AGENT)
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model Invite {
+  id          String    @id @default(cuid())
+  workspaceId String
+  email       String
+  role        Role      @default(AGENT)
+  tokenHash   String    @unique
+  invitedById String?
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model AiCredential {
+  id          String           @id @default(cuid())
+  workspaceId String           @unique
+  provider    AiProvider
+  source      CredentialSource
+  ciphertext  Bytes
+  iv          Bytes
+  authTag     Bytes
+  keyVersion  Int              @default(1)
+  last4       String
+  chatModel   String           @default("openai/gpt-4o-mini")
+  embedModel  String?
+  creditLimit Decimal?         @db.Decimal(10, 2)
+  lastError   String?
+  verifiedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model OAuthState {
+  id           String    @id @default(cuid())
+  state        String    @unique
+  workspaceId  String
+  codeVerifier String
+  creditLimit  Decimal?  @db.Decimal(10, 2)
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Widget {
+  id                  String         @id @default(cuid())
+  workspaceId         String
+  publicKey           String         @unique
+  name                String         @default("Website")
+  primaryColor        String         @default("#D9572B")
+  botName             String         @default("Bellhop")
+  botAvatarUrl        String?
+  greeting            String         @default("Hi! How can we help today?")
+  offlineEmailCapture Boolean        @default(true)
+  showBadge           Boolean        @default(true)
+  allowedOrigins      String[]       @default([])
+  systemPrompt        String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  workspace           Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations       Conversation[]
+
+  @@index([workspaceId])
+}
+
+model KnowledgeSource {
+  id          String              @id @default(cuid())
+  workspaceId String
+  type        KnowledgeSourceType
+  url         String?
+  fileName    String?
+  contentHash String?
+  status      KnowledgeStatus     @default(QUEUED)
+  pageCount   Int                 @default(0)
+  error       String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks      KnowledgeChunk[]
+
+  @@index([workspaceId])
+}
+
+model KnowledgeChunk {
+  id          String                       @id @default(cuid())
+  workspaceId String
+  sourceId    String
+  url         String?
+  heading     String?
+  content     String
+  contentHash String?
+  tokenCount  Int
+  position    Int
+  tsv         Unsupported("tsvector")?
+  embedding   Unsupported("vector(1536)")?
+  createdAt   DateTime                     @default(now())
+  workspace   Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source      KnowledgeSource              @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([sourceId])
+  @@index([tsv], type: Gin, map: "KnowledgeChunk_tsv_idx")
+}
+
+model Conversation {
+  id               String             @id @default(cuid())
+  workspaceId      String
+  widgetId         String?
+  status           ConversationStatus @default(AI_HANDLING)
+  visitorId        String
+  visitorEmail     String?
+  visitorName      String?
+  assignedToId     String?
+  escalationReason String?
+  pageUrl          String?
+  referrer         String?
+  userAgent        String?
+  country          String?
+  lastMessageAt    DateTime           @default(now())
+  unreadForTeam    Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  widget           Widget?            @relation(fields: [widgetId], references: [id], onDelete: SetNull)
+  assignedTo       User?              @relation("AssignedConversations", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages         Message[]
+
+  @@index([workspaceId, status, lastMessageAt(sort: Desc)])
+  @@index([workspaceId, visitorId])
+}
+
+model Message {
+  id               String        @id @default(cuid())
+  conversationId   String
+  sender           MessageSender
+  authorId         String?
+  content          String
+  citations        Json?
+  confidence       Float?
+  model            String?
+  promptTokens     Int?
+  completionTokens Int?
+  createdAt        DateTime      @default(now())
+  conversation     Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author           User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+}
+
+model AlertChannel {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  kind             AlertKind
+  target           String
+  onEscalation     Boolean   @default(true)
+  onLowConfidence  Boolean   @default(true)
+  onOfflineMessage Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}

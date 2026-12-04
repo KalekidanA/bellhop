@@ -1,0 +1,73 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+
+const items = [
+  { href: "/inbox", label: "Inbox", icon: "M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z" },
+  { href: "/knowledge", label: "Knowledge", icon: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 8h6M9 12h6" },
+  { href: "/widget", label: "Widget", icon: "M4 5h16v11H9l-5 4z" },
+  { href: "/ai-key", label: "AI Key", icon: "M14 10a4 4 0 1 0-3.5 4L8 16.5V19h2.5v-2H12l1.5-1.5M15 7h.01" },
+  { href: "/team", label: "Team", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6m2 3a6 6 0 0 1 3 6" },
+  { href: "/billing", label: "Billing", icon: "M3 7h18v10H3zM3 11h18" },
+  { href: "/settings", label: "Settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2m12 0h2M12 4v2m0 12v2" },
+];
+
+function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <ul className="space-y-0.5">
+      {items.map((item) => {
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        return (
+          <li key={item.href}>
+            <Link
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
+                active ? "bg-ink text-paper" : "text-ink/80 hover:bg-line/60"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={item.icon} />
+              </svg>
+              {item.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function SideNav() {
+  return (
+    <nav aria-label="Main" className="hidden md:block">
+      <NavLinks />
+    </nav>
+  );
+}
+
+export function MobileNav() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="md:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls="mobile-nav"
+        className="rounded-md border border-line px-3 py-1.5 text-sm"
+      >
+        {open ? "Close" : "Menu"}
+      </button>
+      {open && (
+        <nav id="mobile-nav" aria-label="Main" className="absolute inset-x-0 top-14 z-20 border-b border-line bg-paper p-3">
+          <NavLinks onNavigate={() => setOpen(false)} />
+        </nav>
+      )}
+    </div>
+  );
+}

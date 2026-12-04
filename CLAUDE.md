@@ -1,0 +1,104 @@
+# Bellhop by Thalor Labs — Project Spec
+
+You are a senior full-stack engineer building **Bellhop**, a lean, production-ready alternative to Intercom/Drift. Work autonomously through the phases below. Don't ask questions unless a decision is irreversible; otherwise pick the simplest sound option, log it in `DECISIONS.md`, and keep going.
+
+## Working rules
+1. This file is the spec. `PROGRESS.md` is the checklist — update it after each phase.
+2. Build in phase order. After each phase: `npm run typecheck && npm run lint && npm test`, fix failures, `git commit -m "phase N: …"`, update PROGRESS.md, push the branch, then tell the user to start a fresh session if context is large. The user is on a phone: keep messages short.
+3. Sonnet for routine UI/CRUD. Opus for Phase 2 (keys/encryption/OAuth), the realtime inbox, Stripe webhooks.
+4. Don't re-read files you just wrote. Don't paste large files into chat. Don't add deps when ~30 lines will do. No boilerplate comments.
+5. Before using any external API (OpenRouter OAuth, Stripe, Resend), check its current official docs once. Don't guess endpoints.
+6. Vitest tests only for risky logic: encryption, PKCE, plan gating, chunking/retrieval, webhook signature checks.
+
+## Product
+- **Positioning:** flat **$19/mo**, unlimited seats, unlimited AI + live chat resolutions. BYOK AI key, so our AI cost is $0.
+- **Free:** unlimited seats, 1 widget, ≤20 indexed knowledge pages, "Powered by Bellhop" badge always shown, email + webhook alerts.
+- **Pro ($19/mo, Stripe):** unlimited seats/widgets/knowledge pages, removable badge + custom branding, priority email/Slack escalation alerts.
+- **Viral loop:** free widgets show "Powered by Bellhop" linking to `https://bellhop.thalorlabs.app/?ref=<workspace.referralCode>`. Store `ref` on signup as `referredByCode`.
+- **Out of scope:** SSO, visual workflow builder, multi-brand permissions, analytics dashboards, mobile apps, integrations beyond Slack/webhook/email.
+
+## Brand
+- **Bellhop** (by Thalor Labs), `bellhop.thalorlabs.app`, small bell SVG mark.
+- Palette: Ink `#1F1B16` text, Paper `#FAF7F2` bg, Ember `#D9572B` primary/widget default, Amber `#E8A33D` Needs Human, Moss `#3E6B4F` Resolved, Stone `#8A8178` muted/borders.
+- Calm, warm, hand-made. Serif headings (Fraunces), sans UI (Inter). Generous whitespace, thin borders, no gradients, no glassmorphism, no generic "AI" visuals. Mobile-responsive dashboard.
+
+## Stack
+Next.js (App Router, TS strict), Tailwind, PostgreSQL + Prisma, pgvector, SSE realtime (Postgres LISTEN/NOTIFY fan-out), Zod, Stripe, Resend. Auth: email+password and magic link with our own session table. Single Node server (Railway/Render/VPS) or Vercel Pro. `Dockerfile` + `.env.example`.
+
+## Data model
+- **User, Session** (hashed session tokens).
+- **Workspace** (plan FREE|PRO, stripeCustomerId, stripeSubscriptionId, planRenewsAt, referralCode, referredByCode), **Membership** (role OWNER|ADMIN|AGENT), **Invite** (hashed token, expiry). No seat limits.
+- **AiCredential** (one per workspace; provider OPENROUTER|OPENAI|ANTHROPIC; source OAUTH_PKCE|MANUAL; ciphertext/iv/authTag Bytes; keyVersion; last4; chatModel default `openai/gpt-4o-mini`; embedModel nullable; creditLimit; lastError; verifiedAt).
+- **OAuthState** (state, codeVerifier, creditLimit, expiresAt 10 min, deleted after use).
+- **Widget** (publicKey, primaryColor, botName, botAvatarUrl, greeting, offlineEmailCapture, showBadge, allowedOrigins[], systemPrompt).
+- **KnowledgeSource** (type WEBSITE|PAGE|PDF|MARKDOWN|TEXT; url/fileName; contentHash; status QUEUED|CRAWLING|INDEXING|READY|FAILED; pageCount).
+- **KnowledgeChunk** (workspaceId, sourceId, url, heading, content, tokenCount, position, generated `tsv tsvector` + GIN index, `embedding vector(1536)` nullable + HNSW index, via raw SQL migration).
+- **Conversation** (status AI_HANDLING|NEEDS_HUMAN|HUMAN_HANDLING|RESOLVED; visitorId/email/name; assignedToId; escalationReason; pageUrl, referrer, userAgent, country; lastMessageAt; unreadForTeam). Index (workspaceId, status, lastMessageAt desc).
+- **Message** (sender VISITOR|AI|AGENT|SYSTEM; content; citations Json; confidence; model; token counts).
+- **AlertChannel** (kind EMAIL|WEBHOOK|SLACK — SLACK Pro only; target; toggles for escalation/low-confidence/offline).
+
+## Phases
+
+### Phase 1: Foundation
+Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup/login/magic link/logout), workspace creation on signup, team invites by email, app shell with nav (Inbox, Knowledge, Widget, AI Key, Team, Billing, Settings), seed script.
+
+### Phase 2: Zero-friction AI key onboarding (Opus)
+- **Path A, 1-click OpenRouter OAuth PKCE:** "Connect AI (1-Click Setup)" button, optional monthly spend cap ($5/$10/$25/custom). `code_verifier` = random 64 bytes base64url; S256 `code_challenge`. Store verifier in OAuthState; redirect to OpenRouter auth URL with `callback_url` + challenge (check docs for exact params incl. key spend-limit param). Callback checks `state`, POSTs `code` + `code_verifier` to `https://openrouter.ai/api/v1/auth/keys`, encrypts + stores the key, deletes OAuthState. If the API can't set a limit, store the cap and enforce it by checking `GET /api/v1/key` usage before each AI call.
+- **Path B, "I already have an API key":** accepts OpenAI (`sk-`), Anthropic (`sk-ant-`), OpenRouter (`sk-or-`). Detect provider, verify with one cheap call, store.
+- **Security:** AES-256-GCM, 32-byte `ENCRYPTION_KEY` (base64), random 12-byte IV per encryption, stored auth tag, `keyVersion` for rotation. Decrypt only server-side inside the AI call. Never return the key to a client; show `last4` only. Redact keys from logs/errors.
+- **Provider adapter:** one streaming `chat()` for OpenRouter/OpenAI (OpenAI-compatible) and Anthropic (Messages API). `embed()` for OpenAI/OpenRouter only; Anthropic workspaces use full-text retrieval only.
+- Model picker with cheap defaults per provider.
+
+### Phase 3: Knowledge base ingestion
+- Paste website URL → crawl same-origin: `sitemap.xml` first, fall back to link discovery, respect robots.txt, cap at plan limit (Free 20), concurrency 4, 10s timeout. Extract with `@mozilla/readability` + `linkedom`, strip nav/footer.
+- Uploads: PDF (`unpdf`), Markdown, TXT. Max 10MB.
+- Chunk ~500 tokens, 60-token overlap, keep heading path + source URL. Skip unchanged pages via `contentHash`.
+- Background job via Postgres `jobs` table polled by a worker. No Redis. Live status in UI.
+- **Retrieval:** hybrid Postgres FTS (`ts_rank`) + vector cosine when embeddings exist, RRF merge, top 6. If total ≤ 30k tokens, skip retrieval and put whole KB in context.
+- Embeddings only if the workspace key supports them.
+
+### Phase 4: AI answering + handoff
+- System prompt: answer only from context, cite `[n]` → chunk URLs returned as `citations`. If not in context, say so and offer a human. Append widget `systemPrompt` for tone.
+- Model ends with hidden `<confidence>0–1</confidence>`, parsed + stored. < 0.5 or "I don't know" → NEEDS_HUMAN (`low_confidence`), fire alerts.
+- "Talk to a human" → NEEDS_HUMAN (`visitor_request`). Agent reply → HUMAN_HANDLING; AI stops until resolved or handed back.
+- No valid key: polite fallback, NEEDS_HUMAN (`no_key`), email owner.
+- Stream tokens to widget over SSE.
+
+### Phase 5: Real-time shared inbox (Opus for realtime)
+- Three panes: list | thread | visitor details (email, page URL, referrer, browser, country, first seen). One pane on mobile.
+- Filters: AI Handling, Needs Human, Resolved (+ Mine). Assign, resolve, reopen, hand back to AI. Typing indicator. Unread state.
+- SSE per workspace (dashboard) and per conversation (widget), fanned out via `LISTEN/NOTIFY`. Heartbeat 25s, reconnect + resume from last message id.
+- Browser notifications + soft sound on NEEDS_HUMAN and new visitor messages (permission prompt in Settings).
+- Alerts on escalation/low-confidence/offline: email (Resend) + signed webhook (HMAC-SHA256 header) all plans; Slack incoming webhook Pro only.
+
+### Phase 6: Embeddable widget (`/widget.js`)
+- Separate tiny build (esbuild, vanilla TS), **< 25KB gzipped**, size check in CI. Install: `<script src="https://bellhop.thalorlabs.app/widget.js" data-key="PUBLIC_KEY" async></script>`.
+- Shadow DOM: launcher, panel, greeting, bot name/avatar, primary color, streaming, citation links, "Talk to a human", offline email capture when no agent online and AI unavailable.
+- Anonymous `visitorId` in localStorage (try/catch), resume on reload. Sends page URL + referrer.
+- Public API: validate `publicKey` + `allowedOrigins`, rate limit per IP + visitor (token bucket), CORS locked to allowed origins. Key never exposed.
+- Footer "Powered by Bellhop" with `?ref=`; server forces it on for Free.
+- Widget settings page with live preview + install snippet.
+
+### Phase 7: Billing + plan gating
+- Stripe Checkout for Pro (`STRIPE_PRICE_PRO`), Customer Portal, webhook (`checkout.session.completed`, `customer.subscription.updated/deleted`) with signature verification + idempotency.
+- Single `getPlanLimits(workspace)` everywhere: widgets (1 vs ∞), knowledge pages (20 vs ∞), badge removal, Slack alerts. Upgrade prompts at each limit.
+
+### Phase 8: Landing page + polish
+- `/`: "Your website's front desk. $19/mo flat, unlimited seats, unlimited AI answers.", comparison vs Intercom per-seat + per-resolution pricing, 3-step how it works, live demo widget, pricing, FAQ (BYOK, key safety), signup CTA preserving `?ref=`.
+- Onboarding checklist: connect AI → add website → customize widget → install snippet → invite team.
+- Empty/loading states, error toasts, 404/500, SEO/OG tags.
+
+### Phase 9: Ship
+- Security pass: membership authz on every route, input validation, rate limits, CSRF on mutations, secure cookies, no key leakage (grep logs + client bundles for `sk-`).
+- `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `bellhop.thalorlabs.app`.
+- Final: all checks green, PROGRESS.md complete, list of manual steps for the user.
+
+## Env vars
+`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, RESEND_API_KEY, EMAIL_FROM`
+
+## Definition of done
+New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.
+
+## Dev environment notes
+- Local Postgres 16 + pgvector: `service postgresql start`; DB `bellhop`, user/pass `postgres/postgres`.
+- See `DECISIONS.md` for choices made along the way.
