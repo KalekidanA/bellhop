@@ -13,6 +13,7 @@ const items = [
   { href: "/ai-key", label: "AI Key", icon: "M14 10a4 4 0 1 0-3.5 4L8 16.5V19h2.5v-2H12l1.5-1.5M15 7h.01" },
   { href: "/team", label: "Team", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6m2 3a6 6 0 0 1 3 6" },
   { href: "/billing", label: "Billing", icon: "M3 7h18v10H3zM3 11h18" },
+  { href: "/developers", label: "Developers", icon: "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" },
   { href: "/settings", label: "Settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2m12 0h2M12 4v2m0 12v2" },
 ];
 
@@ -22,7 +23,7 @@ const AGENCY_ICON = "M4 20V8l8-4 8 4v12M9 20v-6h6v6";
 
 function NavLinks({ onNavigate, extra, badges }: { onNavigate?: () => void; extra?: NavExtra; badges?: NavBadges }) {
   const pathname = usePathname();
-  const all = extra ? [...items.slice(0, -2), { ...extra, icon: AGENCY_ICON }, ...items.slice(-2)] : items;
+  const all = extra ? [...items.slice(0, -3), { ...extra, icon: AGENCY_ICON }, ...items.slice(-3)] : items;
   return (
     <ul className="space-y-0.5">
       {all.map((item) => {

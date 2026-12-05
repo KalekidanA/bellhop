@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
+import { allowsCustomModel, MODEL_CHOICE_NOTE, type ModelOption } from "@/lib/ai/models";
 import { askTestQuestion, connectOpenRouter, saveManualKey, testAiConnection, updateAiSettings, type TestAnswerState } from "./actions";
 
 const CAPS = ["5", "10", "25"];
@@ -81,16 +82,19 @@ export function SettingsForm({
   models,
   chatModel,
   creditLimit,
+  included,
 }: {
   provider: "OPENROUTER" | "OPENAI" | "ANTHROPIC";
-  models: { id: string; label: string }[];
+  models: ModelOption[];
   chatModel: string;
   creditLimit: number | null;
+  included?: boolean;
 }) {
   const [state, action] = useActionState(updateAiSettings, undefined);
   const known = models.some((m) => m.id === chatModel);
-  const [choice, setChoice] = useState(known ? chatModel : "custom");
-  const allowCustom = provider !== "ANTHROPIC";
+  const allowCustom = allowsCustomModel(provider);
+  const [choice, setChoice] = useState(known || !allowCustom ? (known ? chatModel : models[0]!.id) : "custom");
+  const current = models.find((m) => m.id === choice);
   return (
     <form action={action} className="space-y-4">
       <FormMessage state={state} />
@@ -104,15 +108,22 @@ export function SettingsForm({
         >
           {models.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.label}
+              {m.label} · {m.cost}
             </option>
           ))}
-          {allowCustom && <option value="custom">Other model id…</option>}
+          {allowCustom && <option value="custom">Custom model id…</option>}
         </select>
+        <span className="block text-xs text-stone" data-testid="model-note">
+          {current ? current.note : "Any OpenRouter model id. Check its price on openrouter.ai/models first: some cost far more per chat."}
+        </span>
       </label>
       {choice === "custom" && allowCustom && (
-        <Field label="Model id" name="customModel" defaultValue={known ? "" : chatModel} required placeholder="vendor/model-name" />
+        <Field label="OpenRouter model id" name="customModel" defaultValue={known ? "" : chatModel} required placeholder="vendor/model-name" pattern="[a-z0-9][a-z0-9._\-]*/[A-Za-z0-9._:\-]{1,90}" />
       )}
+      <p className="text-xs text-stone">
+        {MODEL_CHOICE_NOTE}
+        {included && " This only changes answers written with your own key; the included AI always uses GPT-4o mini."}
+      </p>
       {provider === "OPENROUTER" && <CapPicker initial={creditLimit} />}
       <SubmitButton variant="ghost">Save settings</SubmitButton>
     </form>

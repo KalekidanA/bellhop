@@ -10,7 +10,8 @@ import { getPlanLimits } from "@/lib/plan";
 import { sealString } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
 import { mailIdentity } from "@/lib/agency/branding";
-import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { webhookUrlError } from "@/lib/webhook-url";
+import { MAX_SAVED_REPLIES, MAX_SAVED_REPLY_CHARS } from "@/lib/saved-replies";
 import { sendSlack, sendWebhook, webhookSecretAad } from "@/lib/alerts";
 import { newWebhookSecret } from "@/lib/webhook-signing";
 import { authRateLimited } from "@/lib/auth-limits";
@@ -65,22 +66,6 @@ export async function switchWorkspace(form: FormData) {
 export type AlertFormState = { error?: string; ok?: string; secret?: string } | undefined;
 
 const SLACK_URL = /^https:\/\/hooks\.slack\.com\/services\/[\w/]+$/;
-
-async function webhookUrlError(raw: string) {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return "Enter a full URL, like https://example.com/hooks/ostel.";
-  }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && process.env.NODE_ENV !== "production")) return "Webhook URLs must use https.";
-  try {
-    await assertPublicHost(url);
-  } catch (err) {
-    return err instanceof Error ? err.message : "That URL can't be used.";
-  }
-  return null;
-}
 
 export async function addAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
   const { workspace } = await requireRole("ADMIN");
@@ -151,5 +136,34 @@ export async function testAlertChannel(_: AlertFormState, form: FormData): Promi
 export async function setWeeklySummary(form: FormData) {
   const { membership } = await requireRole("ADMIN");
   await db.membership.update({ where: { id: membership.id }, data: { weeklySummary: form.get("on") === "1" } });
+  revalidatePath("/settings");
+}
+
+// ---- Saved replies (Phase 16): shared by the whole team, any member can edit ----
+
+const savedReply = z.object({
+  title: z.string().trim().min(1, "Give it a short title.").max(80),
+  content: z.string().trim().min(1, "Write the reply.").max(MAX_SAVED_REPLY_CHARS, `Keep it under ${MAX_SAVED_REPLY_CHARS.toLocaleString("en-US")} characters.`),
+});
+
+export async function saveSavedReply(_: FormState, form: FormData): Promise<FormState> {
+  const { workspace } = await getCurrentWorkspace();
+  const parsed = savedReply.safeParse({ title: form.get("title"), content: form.get("content") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const id = form.get("id");
+  if (id) {
+    const { count } = await db.savedReply.updateMany({ where: { id: formId(form), workspaceId: workspace.id }, data: parsed.data });
+    if (!count) return { error: "That saved reply was removed." };
+  } else {
+    if ((await db.savedReply.count({ where: { workspaceId: workspace.id } })) >= MAX_SAVED_REPLIES) return { error: `That's the limit of ${MAX_SAVED_REPLIES} saved replies.` };
+    await db.savedReply.create({ data: { workspaceId: workspace.id, ...parsed.data } });
+  }
+  revalidatePath("/settings");
+  return { ok: id ? "Saved." : "Saved reply added. Type / in the inbox reply box to use it." };
+}
+
+export async function deleteSavedReply(form: FormData) {
+  const { workspace } = await getCurrentWorkspace();
+  await db.savedReply.deleteMany({ where: { id: formId(form), workspaceId: workspace.id } });
   revalidatePath("/settings");
 }

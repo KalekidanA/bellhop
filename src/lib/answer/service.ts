@@ -14,6 +14,7 @@ import { notifyEscalation, notifyOfflineIfNobodyHere } from "@/lib/alerts";
 import { publishConversationSummary } from "@/lib/inbox";
 import { publish } from "@/lib/realtime/bus";
 import { messageSelect, toPublicMessage } from "@/lib/messages";
+import { emitConversationEvent, emitMessageEvent } from "@/lib/api/events";
 
 export { toPublicMessage };
 import type { Prisma } from "@/generated/prisma/client";
@@ -43,6 +44,10 @@ async function addMessage(conversationId: string, data: Omit<Prisma.MessageUnche
   void publish(conversationId, { type: "message", message, draftId });
   if (data.sender !== "VISITOR") await db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
   await publishConversationSummary(conversationId);
+  if (data.sender !== "SYSTEM") {
+    const convo = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true } });
+    if (convo) await emitMessageEvent(convo.workspaceId, row.id);
+  }
   return message;
 }
 
@@ -56,6 +61,8 @@ export async function escalate(conversationId: string, reason: EscalationReason,
   void publish(conversationId, { type: "status", status: "NEEDS_HUMAN" });
   await addMessage(conversationId, { sender: "SYSTEM", content: note });
   await notifyEscalation({ id: conversationId }, reason);
+  const convo = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true } });
+  if (convo) await emitConversationEvent(convo.workspaceId, conversationId, "conversation.needs_human");
   return true;
 }
 
@@ -111,6 +118,7 @@ export async function postVisitorMessage(widget: { id: string | null; workspaceI
         },
       });
   if (existing?.status === "RESOLVED") void publish(conversation.id, { type: "status", status: "AI_HANDLING" });
+  if (!existing) await emitConversationEvent(widget.workspaceId, conversation.id, "conversation.created");
 
   const message = await addMessage(conversation.id, { sender: "VISITOR", content: input.content });
 

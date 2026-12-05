@@ -44,4 +44,8 @@ describe("isSameOriginRequest", () => {
     expect(ok({ path: "/api/stripe/webhook/x", origin: "https://evil.test" })).toBe(false);
     expect(ok({ path: "/api/inbox/stream", origin: "https://evil.test" })).toBe(false);
   });
+  it("exempts the bearer-key REST API (no cookies are used there)", () => {
+    expect(ok({ path: "/api/v1/conversations/c1/messages", origin: "https://zapier.test" })).toBe(true);
+    expect(ok({ path: "/api/v1x", origin: "https://evil.test" })).toBe(false);
+  });
 });

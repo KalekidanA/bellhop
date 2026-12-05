@@ -4,6 +4,7 @@ import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { setWeeklySummary, switchWorkspace } from "./actions";
 import { ProfileForm, WorkspaceForm } from "./forms";
 import { AlertChannels, NotificationSettings } from "./alerts";
+import { SavedReplies } from "./saved-replies";
 import { db } from "@/lib/db";
 import { getPlanLimits } from "@/lib/plan";
 
@@ -11,11 +12,14 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { workspace, user, membership, memberships } = await getCurrentWorkspace();
-  const channels = await db.alertChannel.findMany({
-    where: { workspaceId: workspace.id },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, kind: true, target: true, onEscalation: true, onLowConfidence: true, onOfflineMessage: true },
-  });
+  const [channels, savedReplies] = await Promise.all([
+    db.alertChannel.findMany({
+      where: { workspaceId: workspace.id },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, kind: true, target: true, onEscalation: true, onLowConfidence: true, onOfflineMessage: true },
+    }),
+    db.savedReply.findMany({ where: { workspaceId: workspace.id }, orderBy: { title: "asc" }, select: { id: true, title: true, content: true } }),
+  ]);
   return (
     <>
       <PageHeader title="Settings" />
@@ -41,6 +45,11 @@ export default async function SettingsPage() {
             </form>
           </section>
         )}
+        <section id="saved-replies" className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
+          <h2 className="mb-1 text-lg">Saved replies</h2>
+          <p className="mb-4 text-sm text-stone">Answers your team sends often. In the inbox, type / in the reply box to pick one. Shared with everyone on the team.</p>
+          <SavedReplies replies={savedReplies} />
+        </section>
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-1 text-lg">Alerts</h2>
           <p className="mb-4 text-sm text-stone">Where to send escalations, low-confidence answers and messages that arrive while nobody is online.</p>

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { redactError } from "@/lib/ai/keys";
 
-export type JobKind = "index_source" | "embed_workspace" | "notify_escalation" | "deliver_alert" | "email_reply" | "deliver_sms" | "client_report" | "weekly_summary";
+export type JobKind = "index_source" | "embed_workspace" | "notify_escalation" | "deliver_alert" | "email_reply" | "deliver_sms" | "client_report" | "weekly_summary" | "deliver_event";
 type JobRow = { id: string; kind: string; payload: Prisma.JsonValue; attempts: number };
 type Handler = (payload: Record<string, string>) => Promise<void>;
 
@@ -10,14 +10,14 @@ const MAX_ATTEMPTS = 3;
 const STALE_MINUTES = 15;
 
 /** Queue a job unless one with the same first payload value is already waiting (`dedupe: false` always queues). */
-export async function enqueueJob(kind: JobKind, payload: Record<string, string>, { dedupe = true } = {}) {
-  if (!dedupe) return void (await db.job.create({ data: { kind, payload } }));
+export async function enqueueJob(kind: JobKind, payload: Record<string, string>, { dedupe = true, runAt }: { dedupe?: boolean; runAt?: Date } = {}) {
+  if (!dedupe) return void (await db.job.create({ data: { kind, payload, ...(runAt && { runAt }) } }));
   const [key, value] = Object.entries(payload)[0]!;
   const waiting = await db.job.findFirst({
     where: { kind, status: "QUEUED", payload: { path: [key], equals: value } },
     select: { id: true },
   });
-  if (!waiting) await db.job.create({ data: { kind, payload } });
+  if (!waiting) await db.job.create({ data: { kind, payload, ...(runAt && { runAt }) } });
 }
 
 // FOR UPDATE SKIP LOCKED lets several workers poll the same table safely. Stale RUNNING jobs

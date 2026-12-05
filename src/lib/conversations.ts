@@ -4,6 +4,7 @@ import { afterTeamMessage } from "@/lib/email-channel";
 import { publish } from "@/lib/realtime/bus";
 import { toPublicMessage } from "@/lib/messages";
 import { publishConversationSummary } from "@/lib/inbox";
+import { emitConversationEvent, emitMessageEvent } from "@/lib/api/events";
 import type { Prisma } from "@/generated/prisma/client";
 
 // Team-side actions used by the inbox. Each checks the conversation belongs to the workspace.
@@ -42,6 +43,8 @@ export async function agentReply(workspaceId: string, userId: string, conversati
   if (convo.status !== "HUMAN_HANDLING") void publish(conversationId, { type: "status", status: "HUMAN_HANDLING" });
   await publishConversationSummary(conversationId);
   await afterTeamMessage(conversationId, row.id);
+  await emitMessageEvent(workspaceId, row.id);
+  return toPublicMessage(row);
 }
 
 export async function handBackToAi(workspaceId: string, conversationId: string) {
@@ -50,8 +53,10 @@ export async function handBackToAi(workspaceId: string, conversationId: string) 
 }
 
 export async function resolveConversation(workspaceId: string, conversationId: string) {
-  await owned(workspaceId, conversationId);
+  const convo = await owned(workspaceId, conversationId);
+  if (convo.status === "RESOLVED") return;
   await setStatus(conversationId, { status: "RESOLVED", unreadForTeam: false });
+  await emitConversationEvent(workspaceId, conversationId, "conversation.resolved");
 }
 
 /** Reopens a resolved conversation for the team (no alerts: someone is already looking at it). */

@@ -78,7 +78,8 @@ export async function updateAiSettings(_: FormState, form: FormData): Promise<Fo
 
   const chosen = String(form.get("chatModel") ?? "");
   const chatModel = chosen === "custom" ? String(form.get("customModel") ?? "").trim() : chosen;
-  if (!isAllowedModel(cred.provider, chatModel)) return { error: "Pick a valid model." };
+  if (!isAllowedModel(cred.provider, chatModel))
+    return { error: cred.provider === "OPENROUTER" ? "Pick a model from the list, or enter an OpenRouter id like vendor/model-name." : "Pick a model from the list." };
 
   let creditLimit = cred.creditLimit === null ? null : Number(cred.creditLimit);
   if (cred.provider === "OPENROUTER") {

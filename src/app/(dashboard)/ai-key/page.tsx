@@ -173,6 +173,7 @@ export default async function AIKeyPage({ searchParams }: { searchParams: Promis
                     models={CHAT_MODELS[cred.provider]}
                     chatModel={cred.chatModel}
                     creditLimit={cred.creditLimit === null ? null : Number(cred.creditLimit)}
+                    included={included}
                   />
                 </Card>
                 <Card title="Check connection">

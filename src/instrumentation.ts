@@ -10,6 +10,7 @@ export async function register() {
     import("./lib/agency/reports"),
   ]);
   const weekly = await import("./lib/weekly");
+  const events = await import("./lib/api/events");
   startWorker({
     ...jobHandlers,
     notify_escalation: sendEscalationAlerts,
@@ -18,6 +19,7 @@ export async function register() {
     email_reply: sendEmailReply,
     client_report: reports.sendClientReport,
     weekly_summary: weekly.sendWeeklySummary,
+    deliver_event: events.deliverEvent,
   });
   reports.startReportScheduler();
   weekly.startWeeklyScheduler();

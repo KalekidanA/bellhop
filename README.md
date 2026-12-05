@@ -32,6 +32,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **Business + founding (Phase 11):** run dev with the fake Stripe and the 7 `STRIPE_PRICE_*` vars shown at the top of `scripts/phase11-e2e.ts`, then run that script with the same vars (founding checkout, expiry, webhook confirm, plan switch, cancel, sold-out view).
 - **Onboarding (Phase 13):** `npx tsx scripts/phase13-e2e.ts` against the dev server (plan helper without JS, `?plan=` → welcome profile → checklist, AI key flow, Billing AI credits; with `OSTEL_FAKE_AI_URL` also the automatic test answer). Signup is rate-limited to 5 per IP, so restart dev between runs.
 - **Beginner wins (Phase 15):** with `PLATFORM_OPENROUTER_KEY` set (any string) and the fake AI, run `npx tsx scripts/phase15-e2e.ts` (serves a test site on :4050; landing demo → signup keeps the site → starter + quick questions → unanswered questions + Add the answer → weekly summary + opt-out). Restart dev first (signup rate limit).
+- **Expert tools (Phase 16):** with the fake AI, run `npx tsx scripts/phase16-e2e.ts` (webhook receiver on :4060; REST API auth/scopes/rate limit, reply/resolve/reopen, knowledge, usage, signed event webhooks + a scheduled retry, chosen model reaching the provider, saved replies via "/", inbox shortcuts, Developers page, `/docs/api`).
 - **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
@@ -121,9 +122,17 @@ Works, with caveats: SSE streams are capped by the function duration limit (clie
 ```
 The Widget page shows the snippet with your key. An empty "Allowed sites" list lets any site use the key; listing sites locks it to them.
 
+## Public API and event webhooks
+
+Owners/admins create API keys and event webhooks on **Developers** (`/developers`); the full guide with curl examples and Zapier/Make steps is served at **`/docs/api`**.
+
+- **REST API v1** under `/api/v1` with `Authorization: Bearer ostk_…`: list/get conversations and messages, send an agent reply, resolve/reopen, list/add knowledge sources (URL or text), get usage. Keys are read-only or read & write, shown once (only a SHA-256 hash is stored), revocable, 60 requests/minute per key (429 + `Retry-After`), and failed-auth attempts are slowed per IP. Code: `src/lib/api/` (`keys.ts` auth, `http.ts` wrapper, `v1.ts` handlers, `serialize.ts` shapes) and `src/app/api/v1/`.
+- **Event webhooks:** `conversation.created`, `conversation.needs_human`, `message.created`, `conversation.resolved` (and `ping` for tests), signed exactly like the alert webhooks below (`Ostel-Signature`, `Ostel-Event`, `Ostel-Delivery`). Body: `{ id, type, created, data: { conversation, message? } }` with the same objects the API returns. Non-2xx/timeouts are retried after 1 min, 5 min, 30 min, 2 h, 6 h (6 attempts); every attempt is in the delivery log (last 30, "Retry now"). Deliveries run as `deliver_event` jobs in the worker.
+- No new env vars. Rate limits are per process like the others (fine for one server).
+
 ## Verifying Ostel webhooks
 
-Webhook alert channels POST JSON with these headers:
+Webhook alert channels (and event webhooks, see above) POST JSON with these headers:
 
 - `Ostel-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`
 - `Ostel-Event`: `conversation.needs_human`, `conversation.low_confidence`, `conversation.offline_message` (or `ping` for tests)
@@ -151,8 +160,9 @@ export function verifyOstel(secret, rawBody, header, toleranceSec = 300) {
 
 - AI keys: AES-256-GCM with per-record IV and workspace-bound AAD, decrypted only inside server-side AI calls, never sent to the browser (only the last 4 characters). Errors and logs pass through `redactSecrets`.
 - Sessions: random 32-byte tokens, only an HMAC stored; cookie `HttpOnly`, `SameSite=Lax`, `Secure` in production.
-- CSRF: Next's Server Action origin check plus our own check in `src/proxy.ts` (`src/lib/csrf.ts`) on every non-GET request except the public widget API and the Stripe webhook.
-- Rate limits: in-memory token buckets for login, signup, magic links, invite/magic-link tokens, workspace creation and every public widget route.
+- CSRF: Next's Server Action origin check plus our own check in `src/proxy.ts` (`src/lib/csrf.ts`) on every non-GET request except the public widget API, the bearer-key REST API (`/api/v1`, no cookies) and the Stripe/Resend webhooks.
+- Rate limits: in-memory token buckets for login, signup, magic links, invite/magic-link tokens, workspace creation, every public widget route and the REST API (per key, plus per IP for bad keys).
+- API keys (`ostk_…`): 192 random bits, only a SHA-256 hash stored, shown once, redacted from logs by `redactSecrets`.
 - Headers: `X-Frame-Options: DENY`/`frame-ancestors 'none'`, `nosniff`, strict referrer policy, HSTS in production.
 - SSRF: crawler, webhooks and Slack URLs are checked against private/loopback/link-local IPs on every hop.
 

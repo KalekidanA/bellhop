@@ -11,13 +11,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const filter = isInboxFilter(sp.f) ? sp.f : "needs_human";
   const mine = sp.mine === "1";
-  const [conversations, members] = await Promise.all([
+  const [conversations, members, savedReplies] = await Promise.all([
     listConversations(workspace.id, filter, mine ? user.id : null),
     db.membership.findMany({
       where: { workspaceId: workspace.id },
       select: { user: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    db.savedReply.findMany({ where: { workspaceId: workspace.id }, orderBy: { title: "asc" }, select: { id: true, title: true, content: true } }),
   ]);
   return (
     <Inbox
@@ -27,6 +28,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       initialList={conversations}
       initialSelected={sp.c ?? null}
       members={members.map((m) => ({ id: m.user.id, name: m.user.name ?? m.user.email }))}
+      myName={user.name ?? null}
+      savedReplies={savedReplies}
     />
   );
 }

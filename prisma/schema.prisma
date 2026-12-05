@@ -175,6 +175,9 @@ model Workspace {
   knowledgeChunks      KnowledgeChunk[]
   conversations        Conversation[]
   alertChannels        AlertChannel[]
+  apiKeys              ApiKey[]
+  webhookEndpoints     WebhookEndpoint[]
+  savedReplies         SavedReply[]
 
   @@index([agencyId])
 }
@@ -535,4 +538,84 @@ model DemoSession {
 model DemoBudget {
   day        String @id
   costMicros Int    @default(0)
+}
+
+/// Public REST API v1 key. Only a SHA-256 hash of the secret is stored; the secret is shown once.
+enum ApiScope {
+  READ
+  WRITE
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  /// Start of the key ("ostk_1a2b3c4"), for recognising it in the list.
+  prefix      String
+  hash        String    @unique
+  scope       ApiScope  @default(READ)
+  /// Who created it; replies sent with the key are posted as this member (falls back to the owner).
+  createdById String?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+/// Outgoing event webhook (Phase 16). Signed with `Ostel-Signature` using a sealed secret.
+model WebhookEndpoint {
+  id          String            @id @default(cuid())
+  workspaceId String
+  url         String
+  /// Event types this endpoint receives (see src/lib/api/events.ts).
+  events      String[]
+  /// Signing secret, AES-256-GCM sealed (sealString, aad `apiwebhook:<id>`).
+  secret      String
+  enabled     Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries  WebhookDelivery[]
+
+  @@index([workspaceId])
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  endpointId     String
+  /// Same id for every endpoint that got this event (sent as `Ostel-Delivery`, for de-duplication).
+  eventId        String
+  type           String
+  /// The exact JSON body sent on every attempt.
+  body           String
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseStatus Int?
+  error          String?
+  nextAttemptAt  DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt(sort: Desc)])
+}
+
+/// Saved reply for the inbox ("/" in the reply box). Supports {visitor_name} and {agent_name}.
+model SavedReply {
+  id          String    @id @default(cuid())
+  workspaceId String
+  title       String
+  content     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
 }

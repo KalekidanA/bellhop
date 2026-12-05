@@ -61,7 +61,7 @@ async function main() {
   await agent.getByLabel("Channel").selectOption("WEBHOOK");
   await agent.getByLabel("Webhook URL").fill("http://127.0.0.1:4020/hook");
   await agent.getByRole("button", { name: "Add channel" }).click();
-  const secret = (await agent.locator("code").first().textContent({ timeout: 10_000 }))?.trim() ?? "";
+  const secret = (await agent.locator("code", { hasText: /^whsec_/ }).first().textContent({ timeout: 10_000 }))?.trim() ?? "";
   check(/^whsec_/.test(secret), "webhook secret shown once");
   await agent.getByRole("button", { name: "Send test" }).click();
   check(await until(() => hooks.some((h) => h.type === "ping")), "test ping delivered");
