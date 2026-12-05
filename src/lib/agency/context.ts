@@ -4,9 +4,9 @@ import { clientActive, getPlanLimits } from "@/lib/plan";
 import { linkEmail, sendEmail } from "@/lib/email";
 import { redactError } from "@/lib/ai/keys";
 import type { ProviderCredential } from "@/lib/ai/provider";
-import { aiCaps, billingPeriod, includedQuota, PLATFORM_LIMITS, smsCap, usageAlertLevel, type AiAllowance } from "./quota";
+import { aiCap, billingPeriod, includedQuota, PLATFORM_LIMITS, smsCap, usageAlertLevel } from "./quota";
 import { claimAlert, quotaRow } from "./usage";
-import { allowanceNote, resetDate } from "@/lib/pricing";
+import { aiAlertEmail, resetDate } from "@/lib/pricing";
 
 const agencySelect = {
   id: true,
@@ -23,8 +23,8 @@ const agencySelect = {
 export type AgencyContext = {
   /** The usage pool: the agency workspace (for itself and its clients) or the Business workspace itself. */
   agencyId: string;
-  /** The pool's plan allowance per period (before top-ups). */
-  base: { ai: AiAllowance; sms: number };
+  /** The pool's plan AI credits and texts per period (before top-ups). */
+  base: { ai: number; sms: number };
   isBusiness: boolean;
   agency: { id: string; name: string; plan: "FREE" | "PRO" | "BUSINESS" | "AGENCY"; planRenewsAt: Date | null; agencyExtraClients: number; stripeCustomerId: string | null; brandName: string | null; brandLogoUrl: string | null; brandColor: string | null };
   period: string;
@@ -96,38 +96,25 @@ async function emailOwners(agencyId: string, heading: string, body: string, opti
 
 const periodEnd = (ctx: AgencyContext) => resetDate(billingPeriod(ctx.agency.planRenewsAt, new Date()).end);
 
-/** After a Ostel AI call: email the owner once at 80% of the period's AI allowance. */
+/** After a Ostel AI call: email the owner once at 80% of the period's AI credits. */
 export async function checkAiUsageAlerts(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
-  const level = usageAlertLevel({ conversations: row.aiConversations, costMicros: row.aiCostMicros }, aiCaps(row.aiTopups, ctx.base.ai));
+  const level = usageAlertLevel(row.aiCredits, aiCap(row.aiTopups, ctx.base.ai));
   if (level >= 80 && (await claimAlert(ctx.agencyId, ctx.period, "aiAlert80At"))) {
-    await emailOwners(
-      ctx.agencyId,
-      "You've used 80% of this month's AI allowance",
-      `${ctx.isBusiness ? "You've" : "Your clients' chats have"} used 80% of this month's AI allowance. It starts fresh on ${periodEnd(ctx)}.
-
-${allowanceNote(ctx.base.ai.conversations)}
-
-Nothing breaks when it runs out: visitors are simply connected with your team. If you'd rather the AI keep answering, you can add a top-up or connect your own AI key at any time.`,
-    );
+    const mail = aiAlertEmail({ level: 80, isBusiness: ctx.isBusiness, credits: ctx.base.ai, reset: periodEnd(ctx) });
+    await emailOwners(ctx.agencyId, mail.subject, mail.body);
   }
 }
 
 /** A reservation was refused: email the owner once with three plain options. */
 export async function onAiCapReached(ctx: AgencyContext) {
   if (!(await claimAlert(ctx.agencyId, ctx.period, "aiAlert100At"))) return;
-  const reset = periodEnd(ctx);
+  const mail = aiAlertEmail({ level: 100, isBusiness: ctx.isBusiness, credits: ctx.base.ai, reset: periodEnd(ctx) });
   await emailOwners(
     ctx.agencyId,
-    "This month's AI allowance is used up",
-    `${ctx.isBusiness ? "Your" : "Your clients'"} AI allowance for this month is used up. Your website chat still works: visitors now see "Let me connect you with the team", and their messages wait for you in the inbox${ctx.isBusiness ? "" : " (clients with their own AI key keep getting AI answers)"}.
-
-You have three options:`,
-    [
-      { text: "Add a top-up: +5,000 chats for $25, ready in a minute.", url: `${appUrl()}/billing#ai-allowance` },
-      { text: `Connect your own AI key${ctx.isBusiness ? "" : " in a client's workspace"}, so it answers until the allowance resets.`, url: `${appUrl()}/ai-key` },
-      { text: `Or do nothing and wait: the allowance starts fresh on ${reset}.` },
-    ],
+    mail.subject,
+    mail.body,
+    mail.options?.map((o) => ({ text: o.text, url: o.path ? `${appUrl()}${o.path}` : undefined })),
   );
 }
 
@@ -144,7 +131,7 @@ export async function usageSummary(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
   return {
     period: billingPeriod(ctx.agency.planRenewsAt, new Date()),
-    ai: { conversations: row.aiConversations, costMicros: row.aiCostMicros, caps: aiCaps(row.aiTopups, ctx.base.ai), topups: row.aiTopups },
+    ai: { credits: row.aiCredits, conversations: row.aiConversations, cap: aiCap(row.aiTopups, ctx.base.ai), topups: row.aiTopups },
     sms: { used: row.smsUsed, cap: smsCap(row.smsTopups, ctx.base.sms), topups: row.smsTopups },
   };
 }

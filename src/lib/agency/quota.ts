@@ -2,8 +2,10 @@ import type { PlanLimits } from "@/lib/plan";
 import type { ChatMessage } from "@/lib/ai/provider";
 import type { ContextChunk } from "@/lib/answer/prompt";
 
-/** One $25 AI top-up (same on every plan). The plans' own allowances live in `getPlanLimits`. */
-export const AI_BLOCK = { conversations: 5_000, costMicros: 15_000_000 } as const;
+/** 1 AI credit = $0.004 (4,000 µ$) of real AI cost. */
+export const CREDIT_MICROS = 4_000;
+/** Credits added by one $25 AI top-up (same on every plan; max $12 of cost). The plans' own credits live in `getPlanLimits`. */
+export const AI_BLOCK = 3_000;
 export const SMS_BLOCK = 300;
 /** Top-ups that can be bought per billing period (each is paid for, so this is a sanity limit). */
 export const MAX_TOPUPS_PER_PERIOD = 20;
@@ -20,19 +22,15 @@ export const PLATFORM_LIMITS = {
   maxPrice: { prompt: 0.6, completion: 2.4 },
 } as const;
 
-export type AiAllowance = { conversations: number; costMicros: number };
+/** The plan's own credits and texts per billing period (Agency 5,000 / 300; Business 2,000 / 100). */
+export const includedQuota = (limits: PlanLimits): { ai: number; sms: number } => ({ ai: limits.includedAiCredits, sms: limits.smsPerMonth });
 
-/** The plan's own allowance per billing period (Agency 5,000 / $20 / 300; Business 2,000 / $8 / 100). */
-export const includedQuota = (limits: PlanLimits): { ai: AiAllowance; sms: number } => ({
-  ai: { conversations: limits.includedAiConversations, costMicros: limits.includedAiCostMicros },
-  sms: limits.smsPerMonth,
-});
+/** Credits available this period: the plan's plus 3,000 per top-up. */
+export const aiCap = (topups: number, base: number) => base + AI_BLOCK * topups;
 
-/** The plan's allowance plus one Agency-size block per top-up (same $25 / $10 top-ups on every plan). */
-export const aiCaps = (topups: number, base: AiAllowance) => ({
-  conversations: base.conversations + AI_BLOCK.conversations * topups,
-  costMicros: base.costMicros + AI_BLOCK.costMicros * topups,
-});
+/** Credits a conversation has used at a cumulative cost: 1 on its first AI reply, then 1 more each time the cost passes the next $0.004. */
+export const creditsFor = (costMicros: number) => Math.max(1, Math.ceil(costMicros / CREDIT_MICROS));
+
 export const smsCap = (topups: number, base: number = SMS_BLOCK) => base + SMS_BLOCK * topups;
 
 /** Upper bound on one call's cost: every input byte billed as a token, full output, at the max price. */
@@ -135,30 +133,21 @@ export function billingPeriod(anchor: Date | null, now: Date) {
   return { start, end: onDay(y, startMonth + 1, day), key: ymd(start) };
 }
 
-type Used = { conversations: number; costMicros: number };
-
-/** The one "AI allowance" number customers see: the higher of conversations-used % and cost-used % (0–100, 100 only when used up). */
-export function allowancePercent(used: Used, caps: Used) {
-  const frac = Math.max(used.conversations / caps.conversations, used.costMicros / caps.costMicros);
-  if (frac >= 1) return 100;
-  return Math.max(0, Math.min(99, Math.floor(frac * 100)));
+/** The bar on Billing: credits used ÷ credits available (0–100, 100 only when used up). */
+export function allowancePercent(usedCredits: number, cap: number) {
+  if (cap <= 0 || usedCredits >= cap) return 100;
+  return Math.max(0, Math.min(99, Math.floor((usedCredits / cap) * 100)));
 }
 
-/**
- * "≈ N typical chats left": remaining cost ÷ this period's average cost per conversation (before any
- * chats, the allowance's own average), floored, at least 0, never above the conversations left.
- */
-export function typicalChatsLeft(used: Used, caps: Used) {
-  const convLeft = Math.max(0, caps.conversations - used.conversations);
-  const costLeft = Math.max(0, caps.costMicros - used.costMicros);
-  // costLeft ÷ (cost ÷ conversations), kept in integers so exact answers don't round down.
-  const [cost, convs] = used.conversations > 0 ? [used.costMicros, used.conversations] : [caps.costMicros, caps.conversations];
-  if (cost <= 0) return convLeft;
-  return Math.min(convLeft, Math.floor((costLeft * convs) / cost));
+/** "≈ N chats left": remaining credits ÷ this period's average credits per chat (1 before any chats), floored, at least 0. */
+export function chatsLeft(used: { credits: number; conversations: number }, cap: number) {
+  const left = Math.max(0, cap - used.credits);
+  if (used.conversations <= 0 || used.credits <= 0) return left;
+  return Math.floor((left * used.conversations) / used.credits);
 }
 
-export function usageAlertLevel(used: { conversations: number; costMicros: number }, caps: { conversations: number; costMicros: number }) {
-  const frac = Math.max(used.conversations / caps.conversations, used.costMicros / caps.costMicros);
+export function usageAlertLevel(usedCredits: number, cap: number) {
+  const frac = cap > 0 ? usedCredits / cap : 1;
   return frac >= 1 ? 100 : frac >= 0.8 ? 80 : 0;
 }
 

@@ -100,8 +100,9 @@ async function main() {
     await page.goto(`${base}/billing`);
     const usage = page.getByTestId("usage");
     if (await usage.count()) {
-      check(await usage.getByText("AI allowance", { exact: true }).isVisible(), "billing: one AI allowance bar");
-      check((await page.getByTestId("chats-left").innerText()).includes("2,000 typical chats left"), "billing: ≈ 2,000 typical chats left");
+      check(await usage.getByText("AI credits", { exact: true }).isVisible(), "billing: one AI credits bar");
+      check((await usage.innerText()).includes("0 of 2,000 AI credits used"), "billing: 0 of 2,000 AI credits used");
+      check((await page.getByTestId("chats-left").innerText()).includes("2,000 chats left"), "billing: ≈ 2,000 chats left");
     } else check(false, "billing: usage section");
     await page.goto(`${base}/ai-key`);
     check(await seen(page.getByTestId("ai-included")), "AI key page: AI is included on Business");

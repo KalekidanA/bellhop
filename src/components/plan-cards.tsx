@@ -1,6 +1,6 @@
 import type { Plan } from "@/generated/prisma/enums";
 import { PLAN_LABEL } from "@/lib/plan";
-import { allowanceNote, PLAN_CARDS, PLAN_TERMS } from "@/lib/pricing";
+import { creditsNote, PLAN_CARDS, PLAN_TERMS } from "@/lib/pricing";
 import { FIT_QUESTIONS, recommendPlan, type FitAnswers } from "@/lib/plan-fit";
 import { getPlanLimits } from "@/lib/plan";
 
@@ -21,7 +21,7 @@ export function PlanCard({
   compact?: boolean;
 }) {
   const card = PLAN_CARDS[plan];
-  const included = getPlanLimits({ plan }).includedAiConversations;
+  const included = getPlanLimits({ plan }).includedAiCredits;
   return (
     <div
       data-plan-card={plan}
@@ -46,7 +46,7 @@ export function PlanCard({
           </li>
         ))}
       </ul>
-      {included > 0 && <p className="mt-3 text-xs text-stone">{allowanceNote(included)}</p>}
+      {included > 0 && <p className="mt-3 text-xs text-stone">{creditsNote(included)}</p>}
       <div className="mt-6">{cta}</div>
     </div>
   );

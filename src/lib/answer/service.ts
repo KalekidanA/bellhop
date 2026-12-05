@@ -169,7 +169,7 @@ async function answer(conversationId: string) {
   const platform = route === "platform" && !!reservation && !!agency;
   const settle = async (actualMicros: number | null) => {
     if (!platform) return;
-    await settleAi({ agencyId: agency.agencyId, period: agency.period, ledgerId: reservation!.ledgerId, reservedMicros: reserveMicros, actualMicros });
+    await settleAi({ agencyId: agency.agencyId, period: agency.period, ledgerId: reservation!.ledgerId, conversationId, reservedMicros: reserveMicros, actualMicros });
     await checkAiUsageAlerts(agency).catch((e) => console.error("[usage]", redactError(e)));
   };
 

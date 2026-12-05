@@ -121,7 +121,7 @@ async function main() {
     await page.getByTestId("plans").waitFor({ timeout: 15_000 });
     check(await page.getByTestId("founding-badge").isVisible(), "billing: Founding member badge");
     check((await page.locator("main").innerText()).includes("$72/mo"), "billing: shows $72/mo");
-    check((await page.getByTestId("usage").innerText()).includes("2,000 typical chats left"), "billing: AI allowance ≈ 2,000 typical chats (Phase 13)");
+    check((await page.getByTestId("usage").innerText()).includes("2,000 chats left"), "billing: AI credits ≈ 2,000 chats left (Phase 14)");
     check((await page.getByTestId("usage").innerText()).includes("0 of 100"), "billing: 100 texts");
     check(await page.getByRole("link", { name: "Brand & channels" }).first().isVisible(), "nav: Brand & channels for Business");
     await page.goto(`${base}/agency`);

@@ -108,9 +108,9 @@ export default async function AIKeyPage({ searchParams }: { searchParams: Promis
             <span className="font-medium text-moss">AI is included ✓</span> Nothing to set up. If you connect your own key below, it only takes over when this
             month&apos;s{" "}
             <Link href="/billing#ai-allowance" className="underline underline-offset-2">
-              AI allowance
+              AI credits
             </Link>{" "}
-            runs out.
+            run out.
           </p>
         )}
         {cred && justConnected && manager && <AutoTestAnswer />}

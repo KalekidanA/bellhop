@@ -9,9 +9,8 @@ export type PlanLimits = {
   clientWorkspaces: number;
   whiteLabel: boolean;
   customHostnames: number;
-  /** Ostel-paid AI per billing period, pooled per agency (0 = BYOK only). */
-  includedAiConversations: number;
-  includedAiCostMicros: number;
+  /** Ostel-paid AI credits per billing period, pooled per agency (0 = BYOK only). 1 credit = $0.004 of real cost. */
+  includedAiCredits: number;
   smsPerMonth: number;
   sendingDomainsPerClient: number;
   emailInboxesPerClient: number;
@@ -21,8 +20,7 @@ const NONE = {
   clientWorkspaces: 0,
   whiteLabel: false,
   customHostnames: 0,
-  includedAiConversations: 0,
-  includedAiCostMicros: 0,
+  includedAiCredits: 0,
   smsPerMonth: 0,
   sendingDomainsPerClient: 0,
   emailInboxesPerClient: 0,
@@ -35,8 +33,7 @@ const BUSINESS: PlanLimits = {
   ...PRO,
   whiteLabel: true,
   customHostnames: 1,
-  includedAiConversations: 2_000,
-  includedAiCostMicros: 8_000_000,
+  includedAiCredits: 2_000,
   smsPerMonth: 100,
   sendingDomainsPerClient: 1,
   emailInboxesPerClient: 1,
@@ -46,8 +43,7 @@ const AGENCY: PlanLimits = {
   clientWorkspaces: 15,
   whiteLabel: true,
   customHostnames: 5,
-  includedAiConversations: 5_000,
-  includedAiCostMicros: 20_000_000,
+  includedAiCredits: 5_000,
   smsPerMonth: 300,
   sendingDomainsPerClient: 1,
   emailInboxesPerClient: 1,
@@ -68,7 +64,7 @@ export const PLAN_PRICE: Record<PaidPlan, { regular: number; founding: number }>
 };
 
 /** Plans with Ostel-paid extras (included AI, texts, white-label, own domains, reports, exports, setup). */
-export const hasIncludedExtras = (plan: Plan) => getPlanLimits({ plan }).includedAiConversations > 0;
+export const hasIncludedExtras = (plan: Plan) => getPlanLimits({ plan }).includedAiCredits > 0;
 
 // The one place plan gating reads from. `plan` is kept in sync with Stripe by the billing webhook
 // (client workspaces mirror their agency's plan).

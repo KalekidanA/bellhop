@@ -314,8 +314,10 @@ model Conversation {
   /// Email channel: subject and last inbound Message-ID (for reply threading).
   emailSubject     String?
   emailMessageId   String?
-  /// Billing period in which this conversation was counted against the Agency's included AI.
-  platformAiPeriod String?
+  /// Billing period in which this conversation used included AI, and its cumulative cost and credits in that period.
+  platformAiPeriod      String?
+  platformAiCostMicros  Int     @default(0)
+  platformAiCredits     Int     @default(0)
   visitorId        String
   visitorEmail     String?
   visitorName      String?
@@ -410,7 +412,11 @@ model UsageQuota {
   agencyId        String
   /// Billing-period start, "YYYY-MM-DD" (UTC).
   period          String
+  /// AI credits used (the only AI cap: plan credits + 3,000 per top-up). 1 credit = $0.004 of real cost.
+  aiCredits       Int       @default(0)
+  /// Conversations that used included AI (for the average credits per chat; not a cap).
   aiConversations Int       @default(0)
+  /// Real provider cost (internal metering only).
   aiCostMicros    Int       @default(0)
   aiTopups        Int       @default(0)
   smsUsed         Int       @default(0)

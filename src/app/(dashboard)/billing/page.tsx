@@ -4,8 +4,8 @@ import { getCurrentWorkspace } from "@/lib/auth";
 import { foundingConfigured, foundingOffer, planConfigured, stripeConfigured } from "@/lib/billing/stripe";
 import { db } from "@/lib/db";
 import { clientLimit, getPlanLimits, isPaid, PAID_PLANS, PLAN_LABEL } from "@/lib/plan";
-import { allowanceNote, price, resetDate } from "@/lib/pricing";
-import { allowancePercent, typicalChatsLeft } from "@/lib/agency/quota";
+import { AI_TOPUP_LABEL, creditsLabel, creditsNote, creditsUsed, price, resetDate } from "@/lib/pricing";
+import { allowancePercent, chatsLeft as chatsLeftFor } from "@/lib/agency/quota";
 import { PlanCard, PlanHelper, PlanTerms } from "@/components/plan-cards";
 import { parseFitAnswers, parsePlanParam, recommendPlan } from "@/lib/plan-fit";
 import Link from "next/link";
@@ -53,9 +53,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   }
   const agency = await agencyContextFor(workspace.id);
   const usage = agency ? await usageSummary(agency) : null;
-  const aiUsed = usage ? { conversations: usage.ai.conversations, costMicros: usage.ai.costMicros } : null;
-  const aiPct = usage && aiUsed ? allowancePercent(aiUsed, usage.ai.caps) : 0;
-  const chatsLeft = usage && aiUsed ? typicalChatsLeft(aiUsed, usage.ai.caps) : 0;
+  const aiPct = usage ? allowancePercent(usage.ai.credits, usage.ai.cap) : 0;
+  const chatsLeft = usage ? chatsLeftFor(usage.ai, usage.ai.cap) : 0;
   const clients = agency ? await db.workspace.count({ where: { agencyId: workspace.id } }) : 0;
   const [widgets, pages] = await Promise.all([
     db.widget.count({ where: { workspaceId: workspace.id } }),
@@ -81,7 +80,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     ...(extras
       ? ([
           ["White-label + custom domains", `Yes, ${limits.customHostnames === 1 ? "1 domain" : `up to ${limits.customHostnames} domains`}`, ""],
-          ["AI allowance", `About ${limits.includedAiConversations.toLocaleString("en-US")} typical chats a month`, ""],
+          ["AI credits", creditsLabel(limits.includedAiCredits), ""],
           ["Text alerts per month", String(limits.smsPerMonth), ""],
         ] as [string, string, string][])
       : []),
@@ -219,18 +218,18 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               </span>
             </div>
             <div id="ai-allowance" className="scroll-mt-6 space-y-2">
-              <Meter label="AI allowance" pct={aiPct} display={`${aiPct}% used`} />
+              <Meter label="AI credits" pct={aiPct} display={creditsUsed(usage.ai.credits, usage.ai.cap)} />
               <p className="text-sm" data-testid="chats-left">
-                {aiPct >= 100 ? "Used up for this month." : `≈ ${chatsLeft.toLocaleString("en-US")} typical chats left`}
+                {aiPct >= 100 ? "Used up for this month." : `≈ ${chatsLeft.toLocaleString("en-US")} chats left`}
                 <span className="text-stone"> · starts fresh on {resetDate(usage.period.end)}</span>
               </p>
-              <p className="text-xs text-stone">{allowanceNote(limits.includedAiConversations)}</p>
+              <p className="text-xs text-stone">{creditsNote(limits.includedAiCredits)}</p>
             </div>
             {aiPct >= 100 && (
               <div role="status" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
                 <p>Your chat still works: visitors are connected with your team. To get AI answers back, pick one:</p>
                 <ol className="mt-2 list-decimal space-y-1 pl-5">
-                  <li>Add a top-up below (+5,000 chats for $25).</li>
+                  <li>Add a top-up below ({AI_TOPUP_LABEL}).</li>
                   <li>
                     <Link href="/ai-key" className="text-ember underline underline-offset-2">
                       Connect your own AI key
@@ -243,12 +242,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             )}
             <Meter label="Text alerts" pct={Math.min(100, Math.round((usage.sms.used / usage.sms.cap) * 100))} display={`${usage.sms.used} of ${usage.sms.cap}`} />
             <p className="text-xs text-stone">
-              When the AI allowance is used up, {isAgency ? "clients with their own AI key switch to it automatically; the rest go" : "your own AI key takes over if you've connected one; otherwise chats go"} to your team.
+              When the AI credits are used up, {isAgency ? "clients with their own AI key switch to it automatically; the rest go" : "your own AI key takes over if you've connected one; otherwise chats go"} to your team.
               Over {usage.sms.cap} texts, alerts arrive by email only. You&apos;re never charged beyond what you bought.
             </p>
             {owner && stripeConfigured() && (
               <div className="flex flex-wrap gap-3">
-                <ActionForm action={buyTopup} submit="AI top-up: +5,000 chats, $25" variant="ghost">
+                <ActionForm action={buyTopup} submit={`AI top-up: ${AI_TOPUP_LABEL}`} variant="ghost">
                   <input type="hidden" name="kind" value="ai" />
                 </ActionForm>
                 <ActionForm action={buyTopup} submit="+300 texts, $10" variant="ghost">

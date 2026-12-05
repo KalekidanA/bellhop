@@ -4,9 +4,11 @@ import {
   AI_BURST,
   allowancePercent,
   burstLimit,
+  chatsLeft,
+  CREDIT_MICROS,
+  creditsFor,
   platformEligible,
-  typicalChatsLeft,
-  aiCaps,
+  aiCap,
   billingPeriod,
   chooseAiRoute,
   includedQuota,
@@ -23,23 +25,44 @@ const AGENCY = includedQuota(getPlanLimits({ plan: "AGENCY" }));
 const BUSINESS = includedQuota(getPlanLimits({ plan: "BUSINESS" }));
 
 describe("caps", () => {
-  it("Agency AI allowance is 5,000 conversations or $20; each $25 top-up adds 5,000 / $15", () => {
-    expect(AGENCY.ai).toEqual({ conversations: 5_000, costMicros: 20_000_000 });
-    expect(aiCaps(0, AGENCY.ai)).toEqual({ conversations: 5_000, costMicros: 20_000_000 });
-    expect(aiCaps(1, AGENCY.ai)).toEqual({ conversations: 10_000, costMicros: 35_000_000 });
-    expect(AI_BLOCK).toEqual({ conversations: 5_000, costMicros: 15_000_000 });
+  it("Agency: 5,000 AI credits; each $25 top-up adds 3,000 credits (max $12 of cost)", () => {
+    expect(AGENCY.ai).toBe(5_000);
+    expect(aiCap(0, AGENCY.ai)).toBe(5_000);
+    expect(aiCap(1, AGENCY.ai)).toBe(8_000);
+    expect(AI_BLOCK).toBe(3_000);
+    expect(AI_BLOCK * CREDIT_MICROS).toBe(12_000_000);
+  });
+  it("1 credit = $0.004, so the hard cost caps stay $8 / $20", () => {
+    expect(CREDIT_MICROS).toBe(4_000);
+    expect(BUSINESS.ai * CREDIT_MICROS).toBe(8_000_000);
+    expect(AGENCY.ai * CREDIT_MICROS).toBe(20_000_000);
   });
   it("SMS is 300 per month plus 300 per top-up", () => {
     expect(smsCap(0)).toBe(300);
     expect(smsCap(2)).toBe(900);
   });
-  it("Business: 2,000 conversations or $8 and 100 texts; top-ups add the same blocks as Agency", () => {
-    expect(BUSINESS).toEqual({ ai: { conversations: 2_000, costMicros: 8_000_000 }, sms: 100 });
-    expect(aiCaps(0, BUSINESS.ai)).toEqual({ conversations: 2_000, costMicros: 8_000_000 });
-    expect(aiCaps(1, BUSINESS.ai)).toEqual({ conversations: 7_000, costMicros: 23_000_000 });
+  it("Business: 2,000 AI credits and 100 texts; top-ups add the same blocks as Agency", () => {
+    expect(BUSINESS).toEqual({ ai: 2_000, sms: 100 });
+    expect(aiCap(0, BUSINESS.ai)).toBe(2_000);
+    expect(aiCap(1, BUSINESS.ai)).toBe(5_000);
     expect(smsCap(0, BUSINESS.sms)).toBe(100);
     expect(smsCap(1, BUSINESS.sms)).toBe(400);
     expect(AGENCY.sms).toBe(300);
+  });
+});
+
+describe("credits per conversation", () => {
+  it("at least 1 credit, then 1 more each time the cumulative cost passes the next $0.004", () => {
+    expect(creditsFor(0)).toBe(1);
+    expect(creditsFor(1)).toBe(1);
+    expect(creditsFor(4_000)).toBe(1);
+    expect(creditsFor(4_001)).toBe(2);
+    expect(creditsFor(8_000)).toBe(2);
+    expect(creditsFor(8_001)).toBe(3);
+    expect(creditsFor(12_345)).toBe(4);
+  });
+  it("credits always cover the real cost, so the cap in credits is a cap in dollars", () => {
+    for (const cost of [0, 1, 3_999, 4_000, 4_001, 10_838, 99_999]) expect(creditsFor(cost) * CREDIT_MICROS).toBeGreaterThanOrEqual(cost);
   });
 });
 
@@ -128,12 +151,11 @@ describe("billingPeriod", () => {
 });
 
 describe("usageAlertLevel", () => {
-  it("80% and 100% of either AI limit", () => {
-    const caps = aiCaps(0, AGENCY.ai);
-    expect(usageAlertLevel({ conversations: 3_999, costMicros: 0 }, caps)).toBe(0);
-    expect(usageAlertLevel({ conversations: 4_000, costMicros: 0 }, caps)).toBe(80);
-    expect(usageAlertLevel({ conversations: 10, costMicros: 16_000_000 }, caps)).toBe(80);
-    expect(usageAlertLevel({ conversations: 5_000, costMicros: 0 }, caps)).toBe(100);
+  it("80% and 100% of the credits", () => {
+    const cap = aiCap(0, AGENCY.ai);
+    expect(usageAlertLevel(3_999, cap)).toBe(0);
+    expect(usageAlertLevel(4_000, cap)).toBe(80);
+    expect(usageAlertLevel(5_000, cap)).toBe(100);
   });
 });
 
@@ -145,34 +167,28 @@ describe("smsBody", () => {
   });
 });
 
-describe("AI allowance (one number for customers)", () => {
-  const caps = aiCaps(0, BUSINESS.ai); // 2,000 chats or $8
-  it("the bar shows the higher of conversations-used % and cost-used %", () => {
-    expect(allowancePercent({ conversations: 1_000, costMicros: 2_000_000 }, caps)).toBe(50);
-    expect(allowancePercent({ conversations: 200, costMicros: 6_000_000 }, caps)).toBe(75);
-    expect(allowancePercent({ conversations: 0, costMicros: 0 }, caps)).toBe(0);
+describe("AI credits (one number for customers)", () => {
+  const cap = aiCap(0, BUSINESS.ai); // 2,000 credits
+  it("the bar is credits used ÷ credits available", () => {
+    expect(allowancePercent(1_000, cap)).toBe(50);
+    expect(allowancePercent(0, cap)).toBe(0);
   });
   it("never shows more than 100%, and only shows 100% when used up", () => {
-    expect(allowancePercent({ conversations: 2_500, costMicros: 0 }, caps)).toBe(100);
-    expect(allowancePercent({ conversations: 1_999, costMicros: 0 }, caps)).toBe(99);
+    expect(allowancePercent(2_500, cap)).toBe(100);
+    expect(allowancePercent(1_999, cap)).toBe(99);
   });
-  it("chats left = remaining cost ÷ this month's average cost per chat", () => {
-    // 100 chats cost $1 → $0.01 each; $7 left → 700 chats.
-    expect(typicalChatsLeft({ conversations: 100, costMicros: 1_000_000 }, caps)).toBe(700);
-    // Rounds down.
-    expect(typicalChatsLeft({ conversations: 3, costMicros: 10_000 }, caps)).toBe(1_997);
-    expect(typicalChatsLeft({ conversations: 30, costMicros: 1_000_000 }, caps)).toBe(210);
-  });
-  it("never more than the conversations left", () => {
-    // Very cheap chats: cost would allow 1.6M more, but only 1,500 conversations remain.
-    expect(typicalChatsLeft({ conversations: 500, costMicros: 2_500 }, caps)).toBe(1_500);
+  it("chats left = remaining credits ÷ this month's average credits per chat", () => {
+    // 100 chats used 150 credits → 1.5 each; 1,850 left → 1,233 chats.
+    expect(chatsLeft({ credits: 150, conversations: 100 }, cap)).toBe(1_233);
+    expect(chatsLeft({ credits: 1_240, conversations: 1_000 }, cap)).toBe(612);
+    expect(chatsLeft({ credits: 100, conversations: 100 }, cap)).toBe(1_900);
   });
   it("floors at 0 when used up", () => {
-    expect(typicalChatsLeft({ conversations: 2_000, costMicros: 100 }, caps)).toBe(0);
-    expect(typicalChatsLeft({ conversations: 10, costMicros: 9_000_000 }, caps)).toBe(0);
+    expect(chatsLeft({ credits: 2_000, conversations: 900 }, cap)).toBe(0);
+    expect(chatsLeft({ credits: 2_100, conversations: 900 }, cap)).toBe(0);
   });
-  it("before any chats, uses the allowance's own average (= the conversations left)", () => {
-    expect(typicalChatsLeft({ conversations: 0, costMicros: 0 }, caps)).toBe(2_000);
+  it("before any chats, 1 credit per chat", () => {
+    expect(chatsLeft({ credits: 0, conversations: 0 }, cap)).toBe(2_000);
   });
 });
 

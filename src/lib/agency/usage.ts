@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { AI_BLOCK, SMS_BLOCK, type AiAllowance } from "./quota";
+import { AI_BLOCK, creditsFor, SMS_BLOCK } from "./quota";
 
 /**
  * Pooled usage per paying workspace (an Agency and its clients, or one Business workspace; the
@@ -20,31 +20,46 @@ export async function quotaRow(agencyId: string, period: string) {
 
 export type AiReservation = { ok: true; ledgerId: string; newConversation: boolean } | { ok: false };
 
+type ConvoUsage = { period: string | null; cost: number; credits: number };
+
+async function lockConversation(tx: Parameters<Parameters<typeof db.$transaction>[0]>[0], conversationId: string): Promise<ConvoUsage | null> {
+  const [row] = await tx.$queryRaw<{ platformAiPeriod: string | null; platformAiCostMicros: number; platformAiCredits: number }[]>`
+    SELECT "platformAiPeriod", "platformAiCostMicros", "platformAiCredits" FROM "Conversation" WHERE id = ${conversationId} FOR UPDATE`;
+  return row ? { period: row.platformAiPeriod, cost: row.platformAiCostMicros, credits: row.platformAiCredits } : null;
+}
+
 /**
- * Reserves the worst-case cost of one Ostel AI reply (and one conversation the first time this
- * conversation is answered this period). Refused, nothing changes.
+ * Reserves the worst-case cost of one Ostel AI reply as the AI credits it would add to this
+ * conversation (at least 1 on its first reply this period, then 1 per $0.004 of its cumulative cost).
+ * The pool's credits are the only cap. Refused, nothing changes.
  */
-export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number; base: AiAllowance }): Promise<AiReservation> {
-  const base = o.base;
+export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number; base: number }): Promise<AiReservation> {
   await ensureQuota(o.agencyId, o.period);
   const reserve = Math.max(1, Math.ceil(o.reserveMicros));
   try {
     return await db.$transaction(async (tx) => {
-      const newConv = await tx.$executeRaw`
-        UPDATE "Conversation" SET "platformAiPeriod" = ${o.period}
-        WHERE id = ${o.conversationId} AND "platformAiPeriod" IS DISTINCT FROM ${o.period}`;
+      const convo = await lockConversation(tx, o.conversationId);
+      if (!convo) throw new CapReached();
+      const isNew = convo.period !== o.period;
+      const prev = isNew ? { cost: 0, credits: 0 } : convo;
+      const cost = prev.cost + reserve;
+      const credits = Math.max(prev.credits, creditsFor(cost));
+      const delta = credits - prev.credits;
+      const newConv = isNew ? 1 : 0;
       const updated = await tx.$executeRaw`
         UPDATE "UsageQuota"
-        SET "aiConversations" = "aiConversations" + ${newConv}, "aiCostMicros" = "aiCostMicros" + ${reserve}
+        SET "aiCredits" = "aiCredits" + ${delta}, "aiConversations" = "aiConversations" + ${newConv}, "aiCostMicros" = "aiCostMicros" + ${reserve}
         WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}
-          AND "aiConversations" + ${newConv} <= ${base.conversations}::int + ${AI_BLOCK.conversations}::int * "aiTopups"
-          AND "aiCostMicros" + ${reserve} <= ${base.costMicros}::int + ${AI_BLOCK.costMicros}::int * "aiTopups"`;
+          AND "aiCredits" + ${delta} <= ${o.base}::int + ${AI_BLOCK}::int * "aiTopups"`;
       if (!updated) throw new CapReached();
+      await tx.$executeRaw`
+        UPDATE "Conversation" SET "platformAiPeriod" = ${o.period}, "platformAiCostMicros" = ${cost}, "platformAiCredits" = ${credits}
+        WHERE id = ${o.conversationId}`;
       const row = await tx.usageLedger.create({
-        data: { agencyId: o.agencyId, workspaceId: o.workspaceId, period: o.period, kind: "AI_CALL", units: newConv, costMicros: reserve, refId: null },
+        data: { agencyId: o.agencyId, workspaceId: o.workspaceId, period: o.period, kind: "AI_CALL", units: delta, costMicros: reserve, refId: null },
         select: { id: true },
       });
-      return { ok: true as const, ledgerId: row.id, newConversation: newConv > 0 };
+      return { ok: true as const, ledgerId: row.id, newConversation: isNew };
     });
   } catch (e) {
     if (e instanceof CapReached) return { ok: false };
@@ -52,18 +67,29 @@ export async function reserveAi(o: { agencyId: string; workspaceId: string; conv
   }
 }
 
-/** Replaces a reservation with the provider-reported cost. Unknown cost (null) keeps the reservation. */
-export async function settleAi(o: { agencyId: string; period: string; ledgerId: string; reservedMicros: number; actualMicros: number | null }) {
+/**
+ * Replaces a reservation with the provider-reported cost and recomputes the conversation's credits
+ * (unused reserved credits go back to the pool). Unknown cost (null) keeps the reservation.
+ */
+export async function settleAi(o: { agencyId: string; period: string; ledgerId: string; conversationId: string; reservedMicros: number; actualMicros: number | null }) {
   if (o.actualMicros == null) return;
   const reserved = Math.max(1, Math.ceil(o.reservedMicros));
   const actual = Math.max(0, Math.ceil(o.actualMicros));
   if (actual > reserved) console.warn(`[usage] AI call cost ${actual}µ$ above its reservation ${reserved}µ$`);
-  await db.$transaction([
-    db.$executeRaw`
-      UPDATE "UsageQuota" SET "aiCostMicros" = GREATEST(0, "aiCostMicros" + ${actual - reserved})
-      WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`,
-    db.usageLedger.update({ where: { id: o.ledgerId }, data: { costMicros: actual } }),
-  ]);
+  await db.$transaction(async (tx) => {
+    const convo = await lockConversation(tx, o.conversationId);
+    let delta = 0;
+    if (convo && convo.period === o.period) {
+      const cost = Math.max(0, convo.cost + actual - reserved);
+      const credits = creditsFor(cost);
+      delta = credits - convo.credits;
+      await tx.$executeRaw`UPDATE "Conversation" SET "platformAiCostMicros" = ${cost}, "platformAiCredits" = ${credits} WHERE id = ${o.conversationId}`;
+    }
+    await tx.$executeRaw`
+      UPDATE "UsageQuota" SET "aiCostMicros" = GREATEST(0, "aiCostMicros" + ${actual - reserved}), "aiCredits" = GREATEST(0, "aiCredits" + ${delta})
+      WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`;
+    await tx.$executeRaw`UPDATE "UsageLedger" SET "costMicros" = ${actual}, units = units + ${delta} WHERE id = ${o.ledgerId}`;
+  });
 }
 
 /** Counts one text against the pool. `refId` makes job retries idempotent. */

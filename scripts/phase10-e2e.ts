@@ -82,18 +82,18 @@ async function main() {
     check(last.max_tokens === 500 && last.model === "openai/gpt-4o-mini", "platform call: 500 output tokens, gpt-4o-mini");
     check(!!last.usage?.include && !!last.provider?.max_price, "platform call asks for usage cost and sets max_price");
     const q = await waitFor(() => db.usageQuota.findUnique({ where: { agencyId_period: { agencyId: agency.id, period } } }));
-    check(q?.aiConversations === 1 && q.aiCostMicros === 123, `usage metered from provider cost (${q?.aiConversations} conv, ${q?.aiCostMicros}µ$)`);
+    check(q?.aiConversations === 1 && q.aiCredits === 1 && q.aiCostMicros === 123, `usage metered from provider cost (${q?.aiCredits} credits, ${q?.aiCostMicros}µ$)`);
 
     // At the cap without an own key → human, reason ai_quota, owner emailed once.
-    await db.usageQuota.update({ where: { agencyId_period: { agencyId: agency.id, period } }, data: { aiConversations: 5_000 } });
+    await db.usageQuota.update({ where: { agencyId_period: { agencyId: agency.id, period } }, data: { aiCredits: 5_000 } });
     const r2 = await say(pk, `v_${rand()}bbbb`, "Hello there");
     const esc = await waitFor(() => db.conversation.findFirst({ where: { id: r2.conversationId, status: "NEEDS_HUMAN" } }));
     check(esc?.escalationReason === "ai_quota", "over the cap: handed to a human (ai_quota)");
     const q2 = await db.usageQuota.findUnique({ where: { agencyId_period: { agencyId: agency.id, period } } });
-    check(q2?.aiConversations === 5_000 && !!q2.aiAlert100At, "cap not exceeded; 100% alert claimed");
+    check(q2?.aiCredits === 5_000 && !!q2.aiAlert100At, "cap not exceeded; 100% alert claimed");
 
     // Email channel.
-    await db.usageQuota.update({ where: { agencyId_period: { agencyId: agency.id, period } }, data: { aiConversations: 0 } });
+    await db.usageQuota.update({ where: { agencyId_period: { agencyId: agency.id, period } }, data: { aiCredits: 0 } });
     const body = JSON.stringify({ type: "email.received", data: { email_id: "e_1", from: "jane@customer.test", to: [`${client.inboundToken}@${process.env.INBOUND_EMAIL_DOMAIN}`], subject: "Opening hours?" } });
     const id = `msg_${rand()}`;
     const ts = String(Math.floor(Date.now() / 1000));

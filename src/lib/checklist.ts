@@ -43,9 +43,9 @@ const STEPS = {
     title: "AI is included",
     body: "Your plan comes with AI built in. Nothing to set up.",
     href: "/billing#ai-allowance",
-    cta: "See allowance",
+    cta: "See AI credits",
     learn: {
-      what: "Your plan includes an AI allowance each month, paid for by us.",
+      what: "Your plan includes AI credits each month, paid for by us. 1 credit is about 1 chat.",
       why: "You don't need an AI account or key. If you ever run out, chats simply go to your team.",
       time: "Done for you",
     },
