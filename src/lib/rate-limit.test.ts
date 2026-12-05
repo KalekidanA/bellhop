@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RateLimiter } from "./rate-limit";
+import { clientIpFrom, RateLimiter } from "./rate-limit";
 
 const clock = () => {
   let t = 1_000_000;
@@ -61,5 +61,15 @@ describe("RateLimiter", () => {
     rl.take("f");
     expect(rl.size).toBe(3);
     expect(rl.take("f")).toBe(0);
+  });
+});
+
+describe("clientIpFrom", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+  it("prefers the trusted header, then x-real-ip, then the last forwarded hop", () => {
+    expect(clientIpFrom(h({ "cf-connecting-ip": "1.1.1.1", "x-real-ip": "2.2.2.2" }), "CF-Connecting-IP")).toBe("1.1.1.1");
+    expect(clientIpFrom(h({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "9.9.9.9, 3.3.3.3" }), "")).toBe("2.2.2.2");
+    expect(clientIpFrom(h({ "x-forwarded-for": "9.9.9.9, 3.3.3.3" }), undefined)).toBe("3.3.3.3");
+    expect(clientIpFrom(h({}), undefined)).toBe("local");
   });
 });

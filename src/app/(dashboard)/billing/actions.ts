@@ -1,5 +1,6 @@
 "use server";
 
+import { redactError } from "@/lib/ai/keys";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { createCheckoutSession, createPortalSession, stripeConfigured, StripeError } from "@/lib/billing/stripe";
@@ -7,7 +8,7 @@ import { appUrl } from "@/lib/env";
 import type { FormState } from "../../(auth)/actions";
 
 const failure = (e: unknown): FormState => {
-  if (!(e instanceof StripeError)) console.error("stripe request failed", e instanceof Error ? e.message : e);
+  if (!(e instanceof StripeError)) console.error("stripe request failed", redactError(e));
   return { error: "We couldn't reach Stripe. Please try again in a moment." };
 };
 

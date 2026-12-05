@@ -10,9 +10,10 @@ import { hmacToken, randomToken } from "@/lib/tokens";
 import type { FormState } from "../../(auth)/actions";
 
 const INVITE_DAYS = 7;
+const formId = (form: FormData) => z.string().min(1).max(64).parse(form.get("id"));
 
 const inviteSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
   role: z.enum(["ADMIN", "AGENT"]),
 });
 
@@ -55,13 +56,13 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
 
 export async function revokeInvite(form: FormData) {
   const { workspace } = await requireRole("ADMIN");
-  await db.invite.deleteMany({ where: { id: String(form.get("id")), workspaceId: workspace.id, acceptedAt: null } });
+  await db.invite.deleteMany({ where: { id: formId(form), workspaceId: workspace.id, acceptedAt: null } });
   revalidatePath("/team");
 }
 
 export async function removeMember(form: FormData) {
   const { workspace, membership: me } = await requireRole("ADMIN");
-  const target = await db.membership.findFirst({ where: { id: String(form.get("id")), workspaceId: workspace.id } });
+  const target = await db.membership.findFirst({ where: { id: formId(form), workspaceId: workspace.id } });
   if (!target || target.id === me.id) return;
   if (target.role === "OWNER") return;
   if (target.role === "ADMIN" && me.role !== "OWNER") return;
@@ -74,7 +75,7 @@ export async function changeRole(form: FormData) {
   const role = z.enum(["ADMIN", "AGENT"]).safeParse(form.get("role"));
   if (!role.success) return;
   await db.membership.updateMany({
-    where: { id: String(form.get("id")), workspaceId: workspace.id, role: { not: "OWNER" } },
+    where: { id: formId(form), workspaceId: workspace.id, role: { not: "OWNER" } },
     data: { role: role.data },
   });
   revalidatePath("/team");

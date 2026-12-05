@@ -12,7 +12,10 @@ import { sendEmail } from "@/lib/email";
 import { assertPublicHost } from "@/lib/knowledge/fetch";
 import { sendSlack, sendWebhook, webhookSecretAad } from "@/lib/alerts";
 import { newWebhookSecret } from "@/lib/webhook-signing";
+import { authRateLimited } from "@/lib/auth-limits";
 import type { FormState } from "../../(auth)/actions";
+
+const formId = (form: FormData, key = "id") => z.string().min(1).max(64).parse(form.get(key));
 
 const name = z.string().trim().min(1, "Name can't be empty.").max(100);
 
@@ -38,6 +41,9 @@ export async function createOwnWorkspace(_: FormState, form: FormData): Promise<
   const session = await requireUser();
   const parsed = name.safeParse(form.get("name"));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const limited = await authRateLimited("workspace");
+  if (limited) return { error: limited };
+  if ((await db.membership.count({ where: { userId: session.userId, role: "OWNER" } })) >= 10) return { error: "You can own up to 10 workspaces." };
   const ws = await db.$transaction((tx) => createWorkspace(tx, { ownerId: session.userId, name: parsed.data }));
   await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: ws.id } });
   redirect("/inbox");
@@ -45,7 +51,7 @@ export async function createOwnWorkspace(_: FormState, form: FormData): Promise<
 
 export async function switchWorkspace(form: FormData) {
   const session = await requireUser();
-  const workspaceId = String(form.get("workspaceId"));
+  const workspaceId = formId(form, "workspaceId");
   const member = await db.membership.findUnique({
     where: { userId_workspaceId: { userId: session.userId, workspaceId } },
   });
@@ -105,13 +111,13 @@ export async function addAlertChannel(_: AlertFormState, form: FormData): Promis
 
 export async function deleteAlertChannel(form: FormData) {
   const { workspace } = await requireRole("ADMIN");
-  await db.alertChannel.deleteMany({ where: { id: String(form.get("id")), workspaceId: workspace.id } });
+  await db.alertChannel.deleteMany({ where: { id: formId(form), workspaceId: workspace.id } });
   revalidatePath("/settings");
 }
 
 export async function rotateWebhookSecret(_: AlertFormState, form: FormData): Promise<AlertFormState> {
   const { workspace } = await requireRole("ADMIN");
-  const channel = await db.alertChannel.findFirst({ where: { id: String(form.get("id")), workspaceId: workspace.id, kind: "WEBHOOK" } });
+  const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id, kind: "WEBHOOK" } });
   if (!channel) return { error: "Webhook not found." };
   const secret = newWebhookSecret();
   await db.alertChannel.update({ where: { id: channel.id }, data: { secret: sealString(secret, webhookSecretAad(channel.id)) } });
@@ -120,7 +126,7 @@ export async function rotateWebhookSecret(_: AlertFormState, form: FormData): Pr
 
 export async function testAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
   const { workspace } = await requireRole("ADMIN");
-  const channel = await db.alertChannel.findFirst({ where: { id: String(form.get("id")), workspaceId: workspace.id } });
+  const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id } });
   if (!channel) return { error: "Channel not found." };
   try {
     if (channel.kind === "EMAIL") {

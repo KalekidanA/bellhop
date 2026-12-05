@@ -44,6 +44,7 @@ export async function conversationAction(conversationId: string, action: "resolv
   else if (action === "reopen") await reopenConversation(workspace.id, cid);
   else if (action === "handback") await handBackToAi(workspace.id, cid);
   else if (action === "read") await markRead(workspace.id, cid);
+  else throw new Error("Unknown action.");
 }
 
 export async function assignAction(conversationId: string, userId: string | null) {

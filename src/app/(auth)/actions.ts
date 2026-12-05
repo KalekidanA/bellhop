@@ -10,6 +10,7 @@ import { linkEmail, sendEmail } from "@/lib/email";
 import { hashPassword, hmacToken, randomToken, verifyPassword } from "@/lib/tokens";
 import { env } from "@/lib/env";
 import { createWorkspace, normalizeEmail } from "@/lib/workspace";
+import { authRateLimited } from "@/lib/auth-limits";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -23,7 +24,7 @@ const signupSchema = z.object({
   email,
   password,
   workspace: z.string().trim().min(1, "Name your workspace.").max(100),
-  ref: z.string().max(32).optional(),
+  ref: z.string().optional().transform((v) => (v && /^[a-z0-9]{4,32}$/i.test(v) ? v : undefined)),
 });
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {
@@ -31,6 +32,8 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const { name, workspace, ref } = parsed.data;
   const userEmail = normalizeEmail(parsed.data.email);
+  const limited = await authRateLimited("signup");
+  if (limited) return { error: limited };
 
   if (await db.user.findUnique({ where: { email: userEmail }, select: { id: true } })) {
     return { error: "An account with that email already exists. Try logging in." };
@@ -52,18 +55,26 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
 export async function login(_: FormState, form: FormData): Promise<FormState> {
   const parsed = z.object({ email, password: z.string().min(1).max(200) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter your email and password." };
+  const limited = await authRateLimited("login", parsed.data.email);
+  if (limited) return { error: limited };
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
-  const valid = user?.passwordHash ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
-  if (!user || !valid) return { error: "That email and password don't match." };
+  // Unknown emails still pay for one scrypt so response time doesn't reveal which accounts exist.
+  const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? (await dummyHash()));
+  if (!user?.passwordHash || !valid) return { error: "That email and password don't match." };
   await createSession(user.id);
   redirect(safeNext(form.get("next")));
 }
+
+let dummy: Promise<string> | undefined;
+const dummyHash = () => (dummy ??= hashPassword(randomToken()));
 
 const MAGIC_TTL_MIN = 15;
 
 export async function requestMagicLink(_: FormState, form: FormData): Promise<FormState> {
   const parsed = email.safeParse(form.get("email"));
   if (!parsed.success) return { error: "Enter a valid email address." };
+  const limited = await authRateLimited("magic", parsed.data);
+  if (limited) return { error: limited };
   const user = await db.user.findUnique({ where: { email: parsed.data } });
   if (user) {
     const token = randomToken();
@@ -91,7 +102,9 @@ export async function requestMagicLink(_: FormState, form: FormData): Promise<Fo
 
 export async function consumeMagicLink(_: FormState, form: FormData): Promise<FormState> {
   const token = String(form.get("token") ?? "");
-  if (!token) return { error: "This link is invalid." };
+  if (!token || token.length > 100) return { error: "This link is invalid." };
+  const limited = await authRateLimited("token");
+  if (limited) return { error: limited };
   const tokenHash = hmacToken(env().SESSION_SECRET, token);
   const record = await db.magicLinkToken.findUnique({ where: { tokenHash } });
   if (!record || record.expiresAt < new Date()) {
