@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -55,7 +56,11 @@ export default async function KnowledgePage() {
         </p>
         {manager && full && (
           <p role="alert" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
-            You&apos;ve reached the Free plan&apos;s {limits.knowledgePages}-page limit. Remove a source or upgrade to Pro for unlimited pages.
+            You&apos;ve reached the Free plan&apos;s {limits.knowledgePages}-page limit. Remove a source or{" "}
+            <Link href="/billing" className="font-medium text-ember hover:underline">
+              upgrade to Pro
+            </Link>{" "}
+            for unlimited pages.
           </p>
         )}
         {manager && (

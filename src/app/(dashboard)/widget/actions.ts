@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getPlanLimits } from "@/lib/plan";
+import { canAddWidget, getPlanLimits } from "@/lib/plan";
+import { widgetPublicKey } from "@/lib/tokens";
 import type { FormState } from "../../(auth)/actions";
 
 const text = (min: number, max: number, label: string) => z.string().trim().min(min, `${label} can't be empty.`).max(max, `${label} is too long.`);
@@ -62,4 +63,24 @@ export async function updateWidget(_: FormState, form: FormData): Promise<FormSt
   if (!count) return { error: "Widget not found." };
   revalidatePath("/widget");
   return { ok: "Widget saved." };
+}
+
+export async function addWidget(): Promise<FormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const count = await db.widget.count({ where: { workspaceId: workspace.id } });
+  if (!canAddWidget(getPlanLimits(workspace), count)) return { error: "The Free plan includes 1 widget. Upgrade to Pro for unlimited widgets." };
+  await db.widget.create({ data: { workspaceId: workspace.id, publicKey: widgetPublicKey(), name: `Website ${count + 1}` } });
+  revalidatePath("/widget");
+  return { ok: "Widget added." };
+}
+
+export async function deleteWidget(_: FormState, form: FormData): Promise<FormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const id = String(form.get("widgetId") ?? "");
+  const count = await db.widget.count({ where: { workspaceId: workspace.id } });
+  if (count <= 1) return { error: "Keep at least one widget." };
+  const { count: deleted } = await db.widget.deleteMany({ where: { id, workspaceId: workspace.id } });
+  if (!deleted) return { error: "Widget not found." };
+  revalidatePath("/widget");
+  return { ok: "Widget deleted." };
 }

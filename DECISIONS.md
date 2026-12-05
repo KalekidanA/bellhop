@@ -74,3 +74,16 @@
 - **Badge:** the server forces it on for Free both in the config response and on save (`showBadge || !removeBadge`); the toggle is disabled on Free.
 - **Live preview** loads the real `widget.js` with `data-preview data-target="#…"`: it mounts inside the box (absolute, not fixed), opens by default, and takes unsaved settings via `bellhop:config` window events. Preview chats are real conversations. `bellhop:unmount` closes its stream on navigation.
 - **Playwright** for Phase 6 is `scripts/phase6-e2e.ts` (not in CI yet, like Phase 5).
+
+## Phase 7 — Billing + plan gating
+- **No Stripe SDK:** two form-encoded POSTs via `fetch` (`/v1/checkout/sessions`, `/v1/billing_portal/sessions`). No `Stripe-Version` header, so the account default applies. Stripe docs/API are blocked in the build sandbox; endpoints and params come from Stripe's docs as known plus a docs search (period end moved to `items.data[].current_period_end` in 2025-03-31.basil; we read both).
+- **Signature check reuses `verifyWebhook`** (Stripe's scheme is the same `t=…,v1=…` HMAC-SHA256 over `"t.body"`, 5-min tolerance, any matching `v1`). Verified on `req.text()` before parsing.
+- **Idempotency:** the `StripeEvent` row (PK = event id) is inserted in the same transaction as its effect. A duplicate hits the unique key → 200 `duplicate`; a failed apply rolls back so Stripe's retry runs it again. Unknown/irrelevant events are recorded and answered 200.
+- **Ordering:** each workspace stores `stripeEventAt` (newest applied event `created`); older events are ignored. Same-second events apply in arrival order. No API re-fetch of the subscription (keeps the webhook offline-safe and testable).
+- **Plan from status:** `active`, `trialing`, `past_due` = Pro (past_due keeps Pro while Stripe retries the card, with a banner); anything else = Free. `cancel_at_period_end` (or `cancel_at`) keeps Pro until Stripe sends `deleted`.
+- **Linking:** Checkout sets `client_reference_id`, `metadata.workspaceId` and `subscription_data.metadata.workspaceId`, so subscription events find the workspace even if they arrive before `checkout.session.completed`. Lookup: subscription id → metadata → customer id. An old subscription ending is ignored when the workspace has since moved to a different subscription that's still Pro.
+- **One customer per workspace:** the first checkout passes `customer_email` (owner's email); later checkouts reuse `stripeCustomerId`. A Pro workspace with a customer is sent to the Portal instead of a second checkout.
+- **Billing is Owner-only** (checkout and portal); others see the plan read-only.
+- **Downgrade behavior:** nothing is deleted. Extra widgets (all but the oldest) pause: public widget routes return 403 and `/widget` shows a notice. Badge is forced back on at serve time; Slack is checked at send; existing knowledge pages stay indexed, but new or re-crawled sources are capped at 20.
+- **Widgets:** admins can add (if `canAddWidget`) and delete widgets (at least one kept; conversations survive via `SetNull`).
+- **Testing:** `BELLHOP_FAKE_STRIPE_URL` (non-production only) points the client at a fake server; `scripts/phase7-e2e.ts` signs webhook payloads locally with `STRIPE_WEBHOOK_SECRET`.

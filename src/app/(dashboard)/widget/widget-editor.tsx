@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button, Field, FormMessage, SubmitButton } from "@/components/ui";
-import { updateWidget } from "./actions";
+import { addWidget, deleteWidget, updateWidget } from "./actions";
 
 type WidgetValues = {
   id: string;
@@ -20,7 +21,49 @@ type WidgetValues = {
 
 const area = "w-full rounded-md border border-line bg-card px-3 py-2 text-sm placeholder:text-stone focus:border-ember focus:outline-none";
 
-export function WidgetEditor({ widget, snippet, canEdit, canRemoveBadge }: { widget: WidgetValues; snippet: string; canEdit: boolean; canRemoveBadge: boolean }) {
+const upgrade = (
+  <Link href="/billing" className="font-medium text-ember underline-offset-2 hover:underline">
+    Upgrade to Pro
+  </Link>
+);
+
+export function AddWidget({ allowed }: { allowed: boolean }) {
+  const [state, action] = useActionState(addWidget, undefined);
+  if (!allowed) return <p className="text-sm text-stone">Free includes 1 widget. {upgrade} for unlimited.</p>;
+  return (
+    <form action={action} className="flex flex-col items-end gap-2">
+      <SubmitButton variant="ghost" pendingText="Adding…">Add widget</SubmitButton>
+      {state?.error && <FormMessage state={state} />}
+    </form>
+  );
+}
+
+function DeleteWidget({ id }: { id: string }) {
+  const [state, action] = useActionState(deleteWidget, undefined);
+  return (
+    <form action={action} onSubmit={(e) => !confirm("Delete this widget? Sites using its snippet stop showing the chat.") && e.preventDefault()} className="space-y-2">
+      <input type="hidden" name="widgetId" value={id} />
+      <FormMessage state={state} />
+      <SubmitButton variant="danger" pendingText="Deleting…">Delete widget</SubmitButton>
+    </form>
+  );
+}
+
+export function WidgetEditor({
+  widget,
+  snippet,
+  canEdit,
+  canRemoveBadge,
+  canDelete,
+  paused,
+}: {
+  widget: WidgetValues;
+  snippet: string;
+  canEdit: boolean;
+  canRemoveBadge: boolean;
+  canDelete: boolean;
+  paused: boolean;
+}) {
   const [state, action] = useActionState(updateWidget, undefined);
   const [color, setColor] = useState(widget.primaryColor);
   const [copied, setCopied] = useState(false);
@@ -65,6 +108,11 @@ export function WidgetEditor({ widget, snippet, canEdit, canRemoveBadge }: { wid
   return (
     <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]" aria-label={`Widget ${widget.name}`}>
       <div className="space-y-6">
+        {paused && (
+          <p role="alert" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
+            This widget is paused: the Free plan includes 1 widget, so only your oldest one is live. {upgrade} to turn it back on, or delete it.
+          </p>
+        )}
         <div className="rounded-xl border border-line bg-card p-5">
           <h2 className="text-lg">Install</h2>
           <p className="mt-1 text-sm text-stone">Paste this just before the closing &lt;/body&gt; tag on every page.</p>
@@ -117,12 +165,13 @@ export function WidgetEditor({ widget, snippet, canEdit, canRemoveBadge }: { wid
               <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
               <span>
                 Show &ldquo;Powered by Bellhop&rdquo;
-                {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. Upgrade to Pro to remove it.</span>}
+                {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
               </span>
             </label>
           </fieldset>
           {canEdit ? <SubmitButton>Save widget</SubmitButton> : <p className="text-xs text-stone">Only admins can change the widget.</p>}
         </form>
+        {canDelete && <DeleteWidget id={widget.id} />}
       </div>
 
       <div className="lg:sticky lg:top-6 lg:self-start">

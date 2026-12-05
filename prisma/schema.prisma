@@ -110,6 +110,11 @@ model Workspace {
   stripeCustomerId     String?           @unique
   stripeSubscriptionId String?           @unique
   planRenewsAt         DateTime?
+  /// Stripe subscription status (active, trialing, past_due, canceled, …); null if never subscribed.
+  subscriptionStatus   String?
+  cancelAtPeriodEnd    Boolean           @default(false)
+  /// `created` of the newest Stripe event applied, so out-of-order deliveries can't roll state back.
+  stripeEventAt        DateTime?
   referralCode         String            @unique
   referredByCode       String?
   createdAt            DateTime          @default(now())
@@ -333,4 +338,12 @@ model Job {
   updatedAt DateTime  @updatedAt
 
   @@index([status, runAt])
+}
+
+/// Processed Stripe webhook events (idempotency by event id).
+model StripeEvent {
+  id          String   @id
+  type        String
+  workspaceId String?
+  createdAt   DateTime @default(now())
 }

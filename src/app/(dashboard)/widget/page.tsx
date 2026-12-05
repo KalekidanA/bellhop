@@ -3,25 +3,31 @@ import { PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
-import { getPlanLimits } from "@/lib/plan";
+import { canAddWidget, getPlanLimits, widgetActive } from "@/lib/plan";
 import { badgeShown } from "@/lib/widget-config";
-import { WidgetEditor } from "./widget-editor";
+import { AddWidget, WidgetEditor } from "./widget-editor";
 
 export const metadata: Metadata = { title: "Widget" };
 
 export default async function WidgetPage() {
   const { workspace, membership } = await getCurrentWorkspace();
-  const widgets = await db.widget.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "asc" } });
-  const canRemoveBadge = getPlanLimits(workspace).removeBadge;
+  const widgets = await db.widget.findMany({ where: { workspaceId: workspace.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const limits = getPlanLimits(workspace);
+  const canRemoveBadge = limits.removeBadge;
+  const manager = canManage(membership.role);
   return (
     <>
-      <PageHeader title="Widget" description="Customize your chat bubble, preview it live, and install it on your site." />
+      <PageHeader title="Widget" description="Customize your chat bubble, preview it live, and install it on your site.">
+        {manager && <AddWidget allowed={canAddWidget(limits, widgets.length)} />}
+      </PageHeader>
       <div className="space-y-10">
-        {widgets.map((w) => (
+        {widgets.map((w, i) => (
           <WidgetEditor
             key={w.id}
             snippet={`<script src="${appUrl()}/widget.js" data-key="${w.publicKey}" async></script>`}
-            canEdit={canManage(membership.role)}
+            canEdit={manager}
+            canDelete={manager && widgets.length > 1}
+            paused={!widgetActive(limits, i)}
             canRemoveBadge={canRemoveBadge}
             widget={{
               id: w.id,

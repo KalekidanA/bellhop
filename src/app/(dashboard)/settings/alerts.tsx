@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
 import { PREF_NOTIFY, PREF_SOUND, playChime } from "@/components/realtime";
@@ -81,6 +82,14 @@ export function AlertChannels({ channels, manage, slackAllowed }: { channels: Ch
                 Slack{slackAllowed ? "" : " (Pro)"}
               </option>
             </select>
+            {!slackAllowed && (
+              <span className="block text-xs text-stone">
+                Slack alerts are part of Pro.{" "}
+                <Link href="/billing" className="font-medium text-ember hover:underline">
+                  Upgrade
+                </Link>
+              </span>
+            )}
           </label>
           <Field
             label={kind === "EMAIL" ? "Email address" : kind === "SLACK" ? "Slack incoming webhook URL" : "Webhook URL"}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
+import { getPlanLimits, widgetActive } from "@/lib/plan";
 import { RateLimiter } from "@/lib/rate-limit";
 
 export const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -30,7 +31,7 @@ export async function preflight(req: Request, publicKey: string) {
 export async function loadPublicWidget(publicKey: string, req: Request) {
   const widget = await db.widget.findUnique({
     where: { publicKey },
-    select: { id: true, workspaceId: true, allowedOrigins: true },
+    select: { id: true, workspaceId: true, allowedOrigins: true, createdAt: true, workspace: { select: { plan: true } } },
   });
   if (!widget) return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
   const origin = req.headers.get("origin");
@@ -38,7 +39,20 @@ export async function loadPublicWidget(publicKey: string, req: Request) {
   if (origin && origin !== own && widget.allowedOrigins.length && !widget.allowedOrigins.includes(origin)) {
     return { error: NextResponse.json({ error: "This site isn't allowed to use this widget." }, { status: 403 }) };
   }
-  return { widget, cors: corsHeaders(origin, widget.allowedOrigins) };
+  const cors = corsHeaders(origin, widget.allowedOrigins);
+  const limits = getPlanLimits(widget.workspace);
+  if (limits.widgets !== Infinity) {
+    const older = await db.widget.count({
+      where: {
+        workspaceId: widget.workspaceId,
+        OR: [{ createdAt: { lt: widget.createdAt } }, { createdAt: widget.createdAt, id: { lt: widget.id } }],
+      },
+    });
+    if (!widgetActive(limits, older)) {
+      return { error: NextResponse.json({ error: "This widget is paused on the Free plan." }, { status: 403, headers: cors }) };
+    }
+  }
+  return { widget, cors };
 }
 
 /** Client IP as set by the nearest proxy (x-real-ip, else the last x-forwarded-for hop). */
