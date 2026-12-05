@@ -163,6 +163,14 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - After connecting, a test question is sent automatically and the answer shown ("It works!").
 - Tests: allowance bar picks the higher %, "chats left" math, new Business/Agency caps, burst limits, plan helper mapping, `?plan=` carried through signup, checklist steps per plan, profile saved + plan suggestion rules.
 
+### Phase 14: AI credits (customer-facing unit for included AI)
+- Replace "conversations or $X" everywhere customers see it with **AI credits**: Business **2,000 AI credits/month**, Agency **5,000** (pooled across clients). Copy: "**2,000 AI credits/month** — about 2,000 chats. Longer chats use a little more." Never show dollars or tokens for the allowance (pricing cards, "What do these mean?", Billing, 80/100% emails, FAQ, upgrade prompts). The "What do these mean?" entry for AI credits: "1 credit ≈ 1 typical chat. Very long or complex chats use 2–3. ≈ 20 million tokens of AI processing a month on Business."
+- Internals: **1 credit = $0.004 of real AI cost**. A conversation uses at least 1 credit on its first AI reply, then 1 more each time its cumulative cost passes the next $0.004. So the hard caps stay exactly $8 (Business) / $20 (Agency) and become a single limit (drop the separate conversation-count cap). Keep the reserve-then-settle logic, guards, burst limits, own-key fallback and `ai_quota` hand-off unchanged.
+- Billing: one bar "1,240 of 2,000 AI credits used", plus "≈ N chats left" (remaining credits ÷ this month's average credits per chat).
+- AI top-up becomes **+3,000 AI credits for $25** (max cost $12) on both plans; update the Stripe product name in README/PROGRESS.
+- Migrate existing ledger data/limits cleanly (not launched, so a simple migration is fine).
+- Tests: credit charging per conversation (1 minimum, steps at each $0.004), cap stops exactly at 2,000 / 5,000 credits, top-up adds 3,000 once per payment, no "$" or "token" text in allowance copy (except the one tokens note in "What do these mean?").
+
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
 
