@@ -4,7 +4,8 @@ You are a senior full-stack engineer building **Bellhop**, a lean, production-re
 
 ## Working rules
 1. This file is the spec. `PROGRESS.md` is the checklist — update it after each phase.
-2. Build in phase order. After each phase: `npm run typecheck && npm run lint && npm test`, fix failures, `git commit -m "phase N: …"`, update PROGRESS.md, push the branch, then tell the user to start a fresh session if context is large. The user is on a phone: keep messages short.
+2. Build in phase order. After each phase: `npm run typecheck && npm run lint && npm test`, fix failures, `git commit -m "phase N: …"`, update PROGRESS.md (incl. "Notes for next session"), push the branch. The user is on a phone: keep messages short.
+2a. **Autopilot (no user hand-off):** never ask the user to open a new session. Run each unchecked phase in PROGRESS.md in its own fresh-context subagent: give it only "Read CLAUDE.md + PROGRESS.md, do Phase N per rule 2, return a ≤5-line summary". Then start the next unchecked phase the same way until none remain. Stop only for an irreversible decision or after 2 failed attempts at the same phase, and write the blocker at the top of PROGRESS.md. From a terminal, `scripts/autopilot.sh` does the same with one new `claude -p` session per phase.
 3. Sonnet for routine UI/CRUD. Opus for Phase 2 (keys/encryption/OAuth), the realtime inbox, Stripe webhooks.
 4. Don't re-read files you just wrote. Don't paste large files into chat. Don't add deps when ~30 lines will do. No boilerplate comments.
 5. Before using any external API (OpenRouter OAuth, Stripe, Resend), check its current official docs once. Don't guess endpoints.
