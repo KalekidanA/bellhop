@@ -200,6 +200,7 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 ### Phase 19: Two-step login
 - TOTP two-step login (authenticator apps) for any user, **required for workspace owners on paid plans** (grace period 7 days with a banner). Setup with QR code + 10 one-time backup codes (hashed). Remember this device for 30 days (signed cookie). Recovery path: backup code, or owner email + support request. Also step-up (re-enter code) before viewing/replacing AI keys, changing billing, or creating API keys.
 - Tests: TOTP verify window, backup code single use, owner enforcement after grace, step-up on sensitive actions.
+- **Also in this phase:** Agency AI allowance 5,000 → **5,500 AI credits/month** (max cost $22). Update getPlanLimits, all copy (pricing cards, "What do these mean?", FAQ, Billing, emails, landing), the Phase 13/14 numbers in this file, and the cap tests (stops exactly at 5,500).
 
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
