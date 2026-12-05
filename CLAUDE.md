@@ -132,6 +132,14 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - Webhook maps all 7 price ids → plan + founding flag.
 - Tests: strikethrough rendered while spots remain and gone when sold out, price-id mapping, Business quota caps (1,500 / $5 / 100 SMS), founding counter never exceeds 100 under 50 concurrent checkouts, reservation expiry, founding status kept on plan switch and lost on cancel.
 
+### Phase 12: Rename Bellhop → Ostel
+- New product name **Ostel** (by Thalor Labs), from Latin *ostium*, "doorway". Address `ostel.thalorlabs.app`. Not launched yet, so rename everything, nothing to keep for backward compatibility.
+- Replace every user-, visitor-, agency- and developer-facing "Bellhop"/"bellhop": UI copy, landing page, SEO/OG tags, emails and sender names, widget text + "Powered by Ostel" badge + `?ref=` link, install snippet (`https://ostel.thalorlabs.app/widget.js`), webhook signature header (`Ostel-Signature`), README, `.env.example`, Dockerfile labels, package name, PROGRESS/DECISIONS, and this file's title/brand section. "Bellhop AI" (included AI) becomes "Ostel AI".
+- Brand mark: replace the bell SVG with a simple doorway/arch mark in the existing palette (Ember on Paper), same calm hand-made style. Favicon + OG image to match.
+- Keep the git repo/folder name as is (the owner can rename the GitHub repo later).
+- Rename internal identifiers only where they show up to users or in public APIs; don't churn internal code names for their own sake.
+- Done when `grep -ri bellhop` across the repo (excluding .git, node_modules, migration history and DECISIONS history notes) returns nothing user-facing, all checks pass, and widget size still < 25KB.
+
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
 
