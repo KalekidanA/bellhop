@@ -147,7 +147,7 @@ export function NotificationSettings() {
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-stone">This browser only. Alerts fire when a chat needs a human or a visitor writes, while Bellhop is open in a tab.</p>
+      <p className="text-stone">This browser only. Alerts fire when a chat needs a human or a visitor writes, while this dashboard is open in a tab.</p>
       {permission === "unsupported" ? (
         <p>This browser doesn&apos;t support notifications.</p>
       ) : permission === "granted" ? (

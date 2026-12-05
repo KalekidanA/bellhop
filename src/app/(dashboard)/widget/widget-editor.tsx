@@ -58,6 +58,7 @@ export function WidgetEditor({
   canRemoveBadge,
   canDelete,
   paused,
+  brand = { name: "Bellhop", whiteLabel: false },
 }: {
   widget: WidgetValues;
   snippet: string;
@@ -66,6 +67,7 @@ export function WidgetEditor({
   canRemoveBadge: boolean;
   canDelete: boolean;
   paused: boolean;
+  brand?: { name: string; whiteLabel: boolean };
 }) {
   const [state, action] = useActionState(updateWidget, undefined);
   const [color, setColor] = useState(widget.primaryColor);
@@ -98,7 +100,7 @@ export function WidgetEditor({
     window.dispatchEvent(
       new CustomEvent("bellhop:config", {
         detail: {
-          botName: String(f.get("botName") || "Bellhop"),
+          botName: String(f.get("botName") || brand.name),
           botAvatarUrl: String(f.get("botAvatarUrl") || "") || null,
           primaryColor: String(f.get("primaryColor")),
           greeting: String(f.get("greeting")),
@@ -164,13 +166,15 @@ export function WidgetEditor({
               <input type="checkbox" name="offlineEmailCapture" defaultChecked={widget.offlineEmailCapture} className="mt-0.5 accent-ember" />
               <span>Ask for an email when nobody is online and the AI can&apos;t answer</span>
             </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
-              <span>
-                Show &ldquo;Powered by Bellhop&rdquo;
-                {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
-              </span>
-            </label>
+            {!brand.whiteLabel && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
+                <span>
+                  Show &ldquo;Powered by Bellhop&rdquo;
+                  {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
+                </span>
+              </label>
+            )}
           </fieldset>
           {canEdit ? <SubmitButton>Save widget</SubmitButton> : <p className="text-xs text-stone">Only admins can change the widget.</p>}
         </form>

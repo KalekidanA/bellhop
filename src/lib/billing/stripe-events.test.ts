@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { checkoutLink, parseStripeEvent, planForItems, subscriptionState, topupFromCheckout, verifyStripeSignature } from "./stripe-events";
+import { checkoutLink, foundingAfter, parseStripeEvent, planForItems, planSwitchParams, priceFor, subscriptionState, topupFromCheckout, verifyStripeSignature } from "./stripe-events";
 
 const secret = "whsec_test_secret";
 const body = JSON.stringify({ id: "evt_1", type: "customer.subscription.updated", created: 1_765_000_000, data: { object: {} } });
@@ -74,7 +74,7 @@ describe("subscriptionState", () => {
 describe("checkoutLink", () => {
   const session = { mode: "subscription", client_reference_id: "ws_1", customer: "cus_1", subscription: "sub_1", status: "complete", payment_status: "paid" };
   it("links a paid subscription checkout", () => {
-    expect(checkoutLink(session)).toEqual({ workspaceId: "ws_1", subscriptionId: "sub_1", customerId: "cus_1", plan: "PRO", paid: true });
+    expect(checkoutLink(session)).toEqual({ workspaceId: "ws_1", subscriptionId: "sub_1", customerId: "cus_1", plan: "PRO", founding: false, paid: true });
   });
   it("ignores other modes and incomplete sessions", () => {
     expect(checkoutLink({ ...session, mode: "payment" })).toBeNull();
@@ -116,5 +116,67 @@ describe("topupFromCheckout", () => {
     expect(topupFromCheckout(s({ payment_status: "unpaid" }))).toBeNull();
     expect(topupFromCheckout(s({ mode: "subscription" }))).toBeNull();
     expect(topupFromCheckout(s({ metadata: { topup: "gold", workspaceId: "ag_1" } }))).toBeNull();
+  });
+});
+
+describe("all 7 price ids → plan + founding", () => {
+  const prices = {
+    pro: "p_pro",
+    business: "p_biz",
+    agency: "p_ag",
+    proFounding: "p_pro_f",
+    businessFounding: "p_biz_f",
+    agencyFounding: "p_ag_f",
+    extraClient: "p_extra",
+  };
+  const sub = (items: unknown[], status = "active") => ({ id: "sub_1", status, customer: "cus_1", items: { data: items } });
+  const one = (price: string) => [{ id: "si_base", price: { id: price }, quantity: 1 }];
+  it.each([
+    ["p_pro", "PRO", false],
+    ["p_pro_f", "PRO", true],
+    ["p_biz", "BUSINESS", false],
+    ["p_biz_f", "BUSINESS", true],
+    ["p_ag", "AGENCY", false],
+    ["p_ag_f", "AGENCY", true],
+  ] as const)("%s → %s (founding %s)", (price, plan, founding) => {
+    expect(subscriptionState(sub(one(price)), prices)).toMatchObject({ plan, founding, baseItemId: "si_base" });
+    expect(planForItems(one(price), prices)).toBe(plan);
+  });
+  it("the extra-client add-on rides along with a founding Agency price", () => {
+    const s = subscriptionState(sub([...one("p_ag_f"), { id: "si_x", price: { id: "p_extra" }, quantity: 2 }]), prices);
+    expect(s).toMatchObject({ plan: "AGENCY", founding: true, extraClients: 2, baseItemId: "si_base" });
+  });
+  it("priceFor picks the founding price only for founding members", () => {
+    expect(priceFor("BUSINESS", true, prices)).toBe("p_biz_f");
+    expect(priceFor("BUSINESS", false, prices)).toBe("p_biz");
+    expect(priceFor("AGENCY", true, prices)).toBe("p_ag_f");
+    expect(priceFor("PRO", false, prices)).toBe("p_pro");
+    // A missing founding price never silently becomes a regular-price checkout for a founding member.
+    expect(priceFor("PRO", true, { ...prices, proFounding: undefined })).toBeUndefined();
+  });
+  it("switching plans keeps founding status (swaps to that plan's founding price)", () => {
+    const params = planSwitchParams({ baseItemId: "si_base", extraClientItemId: null, target: "BUSINESS", founding: true, prices });
+    expect(params).toMatchObject({ "items[0][id]": "si_base", "items[0][price]": "p_biz_f", proration_behavior: "create_prorations" });
+    expect(planSwitchParams({ baseItemId: "si_base", extraClientItemId: null, target: "AGENCY", founding: false, prices })["items[0][price]"]).toBe("p_ag");
+  });
+  it("leaving Agency removes the extra-client add-on", () => {
+    const params = planSwitchParams({ baseItemId: "si_base", extraClientItemId: "si_x", target: "PRO", founding: true, prices });
+    expect(params).toMatchObject({ "items[0][price]": "p_pro_f", "items[1][id]": "si_x", "items[1][deleted]": "true" });
+  });
+  it("founding status is kept on a plan switch and lost on cancel", () => {
+    const switched = subscriptionState(sub(one("p_biz_f")), prices)!;
+    expect(foundingAfter(switched, true)).toBe(true);
+    const canceled = subscriptionState(sub(one("p_biz_f"), "canceled"), prices)!;
+    expect(canceled.plan).toBe("FREE");
+    expect(foundingAfter(canceled, true)).toBe(false);
+    // A founding price without a confirmed place (shouldn't happen) is not founding.
+    expect(foundingAfter(switched, false)).toBe(false);
+    // Regular price after resubscribing: not founding.
+    expect(foundingAfter(subscriptionState(sub(one("p_pro")), prices)!, true)).toBe(false);
+  });
+  it("checkout metadata carries Business and the founding flag", () => {
+    const base = { mode: "subscription", client_reference_id: "ws_1", subscription: "sub_1", customer: "cus_1", status: "complete", payment_status: "paid" };
+    expect(checkoutLink({ ...base, metadata: { plan: "BUSINESS", founding: "1" } })).toMatchObject({ plan: "BUSINESS", founding: true });
+    expect(checkoutLink({ ...base, metadata: { plan: "PRO" } })).toMatchObject({ plan: "PRO", founding: false });
   });
 });

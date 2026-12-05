@@ -15,7 +15,7 @@ export default async function StartPage() {
     <div className="max-w-2xl">
       <PageHeader
         title={next ? "Open your front desk" : "You're all set"}
-        description={next ? "Five short steps and your site answers questions around the clock." : "Bellhop is live on your site. New chats show up in your inbox."}
+        description={next ? "Five short steps and your site answers questions around the clock." : "Your assistant is live on your site. New chats show up in your inbox."}
       />
       <div className="mb-6 flex items-center gap-3" aria-label={`${done} of ${steps.length} steps done`}>
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">

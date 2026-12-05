@@ -85,9 +85,9 @@ async function main() {
     check((await send("customer.subscription.deleted", sub("sub_e2e", "canceled", ws.id), { sig: signWebhook("whsec_wrong", body) })).status === 400, "webhook: bad signature → 400");
 
     await page.goto(`${base}/billing`);
-    await page.getByRole("button", { name: "Upgrade to Pro, $19/mo" }).click();
+    await page.getByRole("button", { name: "Upgrade to Pro" }).click();
     await page.waitForURL(/checkout=success/);
-    check(await page.getByText("Pro turns on as soon as Stripe confirms").isVisible(), "checkout: back on billing with pending note");
+    check(await page.getByText("Your plan turns on as soon as Stripe confirms").isVisible(), "checkout: back on billing with pending note");
     const co = calls.find((c) => c.path === "/checkout/sessions");
     check(
       !!co && co.auth === `Bearer ${process.env.STRIPE_SECRET_KEY}` && co.form.get("mode") === "subscription" &&

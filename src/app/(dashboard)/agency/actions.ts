@@ -30,11 +30,19 @@ async function requireAgency(role: "OWNER" | "ADMIN" = "ADMIN") {
   return ctx;
 }
 
-/** The current workspace is on the Agency plan (agency or an active client) and the caller is an admin. */
+/** Custom domains: an Agency (not a client) or a Business workspace. */
+async function requireDomainOwner() {
+  const ctx = await requireRole("ADMIN");
+  const plan = ctx.workspace.plan;
+  if ((plan !== "AGENCY" && plan !== "BUSINESS") || ctx.workspace.agencyId) throw new Error("Custom domains are part of the Business and Agency plans.");
+  return ctx;
+}
+
+/** The current workspace has Business/Agency extras (Business, agency or an active client) and the caller is an admin. */
 async function requireAgencyWorkspace() {
   const ctx = await requireRole("ADMIN");
   const agency = await agencyContextFor(ctx.workspace.id);
-  if (!agency?.active) throw new Error("This needs the Agency plan.");
+  if (!agency?.active) throw new Error("This needs the Business or Agency plan.");
   return { ...ctx, agency };
 }
 
@@ -95,11 +103,12 @@ export async function saveBrand(_: FormState, form: FormData): Promise<FormState
 // ---- Custom domains (Cloudflare for SaaS) ----
 
 export async function addHostname(_: FormState, form: FormData): Promise<FormState> {
-  const { workspace } = await requireAgency();
+  const { workspace } = await requireDomainOwner();
   const host = normalizeHostname(String(form.get("hostname") ?? ""), new URL(appUrl()).host);
   if (!host) return { error: "Enter a hostname you own, like support.youragency.com." };
   const count = await db.customHostname.count({ where: { agencyId: workspace.id } });
-  if (!canAddHostname(getPlanLimits(workspace), count)) return { error: "You can connect up to 5 domains." };
+  const max = getPlanLimits(workspace).customHostnames;
+  if (!canAddHostname(getPlanLimits(workspace), count)) return { error: max === 1 ? "Your plan includes one custom domain. Remove it to add another." : `You can connect up to ${max} domains.` };
   if (await db.customHostname.findUnique({ where: { hostname: host } })) return { error: "That hostname is already connected." };
   try {
     const cf = await createHostname(host);
@@ -111,7 +120,7 @@ export async function addHostname(_: FormState, form: FormData): Promise<FormSta
 }
 
 export async function refreshHostname(_: FormState, form: FormData): Promise<FormState> {
-  const { workspace } = await requireAgency();
+  const { workspace } = await requireDomainOwner();
   const row = await db.customHostname.findUnique({ where: { id: id.parse(form.get("id")) } });
   if (!ownsHostname(row, workspace.id) || !row?.cloudflareId) return { error: "Domain not found." };
   try {
@@ -123,7 +132,7 @@ export async function refreshHostname(_: FormState, form: FormData): Promise<For
 }
 
 export async function removeHostname(_: FormState, form: FormData): Promise<FormState> {
-  const { workspace } = await requireAgency();
+  const { workspace } = await requireDomainOwner();
   const row = await db.customHostname.findUnique({ where: { id: id.parse(form.get("id")) } });
   if (!ownsHostname(row, workspace.id) || !row) return { error: "Domain not found." };
   if (row.cloudflareId) await deleteHostname(row.cloudflareId).catch((e) => console.error("[cf]", redactError(e)));

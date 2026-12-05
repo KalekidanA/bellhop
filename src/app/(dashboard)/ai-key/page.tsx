@@ -127,7 +127,7 @@ export default async function AIKeyPage({ searchParams }: { searchParams: Promis
           <>
             <Card title="Recommended: 1-click setup">
               <p className="mb-4 text-sm text-stone">
-                Sign in to OpenRouter (or create a free account) and approve Bellhop. We get a key just for your
+                Sign in to OpenRouter (or create a free account) and approve the connection. We get a key just for your
                 workspace. No copying, no pasting.
               </p>
               <OpenRouterConnectForm />

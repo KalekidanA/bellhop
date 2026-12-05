@@ -29,6 +29,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **Fake Stripe:** put `STRIPE_SECRET_KEY=sk_test_fake_local`, `STRIPE_WEBHOOK_SECRET=whsec_local_e2e`, `STRIPE_PRICE_PRO=price_fake_pro` in `.env` and add `BELLHOP_FAKE_STRIPE_URL=http://127.0.0.1:4040` to the dev command.
 - **E2E scripts** (Playwright, against the running dev server with both fakes): `npx tsx scripts/phase4-smoke.ts`, then `phase5-e2e.ts` … `phase8-e2e.ts`.
 - **Agency (Phase 10):** set `PLATFORM_OPENROUTER_KEY` (any string), `INBOUND_EMAIL_DOMAIN=in.bellhop.test`, `RESEND_WEBHOOK_SECRET=whsec_<base64>` and `RESEND_API_KEY=re_test_local` in `.env`, run dev with `BELLHOP_FAKE_AI_URL=… BELLHOP_FAKE_RESEND_URL=http://127.0.0.1:4050`, then `npx tsx scripts/phase10-e2e.ts`.
+- **Business + founding (Phase 11):** run dev with the fake Stripe and the 7 `STRIPE_PRICE_*` vars shown at the top of `scripts/phase11-e2e.ts`, then run that script with the same vars (founding checkout, expiry, webhook confirm, plan switch, cancel, sold-out view).
 - **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
@@ -42,14 +43,17 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `SESSION_SECRET` | yes | Long random string; HMACs session, magic-link and invite tokens. Changing it signs everyone out. |
 | `STRIPE_SECRET_KEY` | for billing | Stripe secret key (`sk_live_…`). Without it the Billing page says billing isn't set up. |
 | `STRIPE_WEBHOOK_SECRET` | for billing | Signing secret of the webhook endpoint (`whsec_…`). |
-| `STRIPE_PRICE_PRO` | for billing | Price id of the $19/mo Pro price (`price_…`). |
+| `STRIPE_PRICE_PRO` | for billing | Price id of the $29/mo Pro price (`price_…`). |
+| `STRIPE_PRICE_BUSINESS` | Business | Price id of the $89/mo Business price. Business checkout appears when set. |
+| `STRIPE_PRICE_PRO_FOUNDING`, `STRIPE_PRICE_BUSINESS_FOUNDING`, `STRIPE_PRICE_AGENCY_FOUNDING` | founding | $21 / $72 / $199 monthly prices for the first `FOUNDING_LIMIT` paying workspaces. A plan without its founding price is sold at the regular price only. |
+| `FOUNDING_LIMIT` | no | Founding-member places (default 100). |
 | `RESEND_API_KEY` | prod | Resend API key. Without it, dev prints emails to the log; production throws. |
 | `EMAIL_FROM` | yes | Sender, e.g. `Bellhop <hello@bellhop.thalorlabs.app>` (domain must be verified in Resend). |
 | `DEMO_WIDGET_KEY` | no | Public key of the widget shown live on the landing page. Unset in production = no demo. |
 | `BELLHOP_WORKER` | no | Background jobs run inside the web server; set `off` on extra replicas. |
 | `TRUSTED_IP_HEADER` | no | Header holding the real client IP, for rate limits. Default: `x-real-ip`, else the last `x-forwarded-for` hop (right for Railway, Render and Vercel). Behind Cloudflare's proxy set `cf-connecting-ip`. |
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
-| `STRIPE_PRICE_AGENCY` | Agency | Price id of the $189/mo Agency price. Agency checkout appears when set. |
+| `STRIPE_PRICE_AGENCY` | Agency | Price id of the $249/mo Agency price. Agency checkout appears when set. |
 | `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` | Agency | $9/mo recurring price used as a quantity add-on (one per extra client). |
 | `STRIPE_PRICE_AI_TOPUP` | Agency | $25 one-time price: +5,000 AI conversations / +$15 AI cost for the current period. |
 | `STRIPE_PRICE_SMS_TOPUP` | Agency | $10 one-time price: +300 texts for the current period. |
@@ -70,9 +74,9 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - Migrations run automatically when the Docker container starts (`prisma migrate deploy`).
 
 ### Stripe
-1. Product "Bellhop Pro" with a recurring **$19/month** price → `STRIPE_PRICE_PRO`.
-2. Settings → Billing → **Customer Portal**: enable it, allow cancel and payment-method updates.
-3. Developers → Webhooks → endpoint `APP_URL/api/stripe/webhook` with events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted` → signing secret into `STRIPE_WEBHOOK_SECRET`.
+1. Products with recurring monthly prices: **Pro $29** → `STRIPE_PRICE_PRO`, **Business $89** → `STRIPE_PRICE_BUSINESS`, **Agency $249** → `STRIPE_PRICE_AGENCY`, and the founding prices **Pro $21**, **Business $72**, **Agency $199** → `STRIPE_PRICE_PRO_FOUNDING`, `STRIPE_PRICE_BUSINESS_FOUNDING`, `STRIPE_PRICE_AGENCY_FOUNDING`. Set `FOUNDING_LIMIT` (default 100).
+2. Settings → Billing → **Customer Portal**: enable it, allow cancel and payment-method updates. **Turn off plan switching** in the portal: plan changes happen on Bellhop's Billing page, which keeps founding members on founding prices.
+3. Developers → Webhooks → endpoint `APP_URL/api/stripe/webhook` with events `checkout.session.completed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted` → signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. Run one test-mode checkout end to end before switching to live keys.
 
 ### OpenRouter (1-click AI)
@@ -81,9 +85,9 @@ Nothing to register in advance: the OAuth PKCE flow sends `callback_url = APP_UR
 ### Resend (email)
 Add and verify the sending domain (e.g. `bellhop.thalorlabs.app`) with the SPF/DKIM DNS records Resend gives you, create an API key → `RESEND_API_KEY`, and set `EMAIL_FROM` to an address on that domain.
 
-### Agency plan (Stripe, OpenRouter, Twilio, Resend, Cloudflare)
+### Business + Agency extras (Stripe, OpenRouter, Twilio, Resend, Cloudflare)
 
-1. **Stripe:** create prices: Agency $189/mo, Extra client $9/mo (recurring, per unit), AI top-up $25 one-time, SMS top-up $10 one-time → the four `STRIPE_PRICE_*` vars. In the Customer Portal allow switching between the Pro and Agency prices and changing the extra-client quantity. The existing webhook events are enough (top-ups arrive as `checkout.session.completed`).
+1. **Stripe:** create prices: Extra client $9/mo (recurring, per unit), AI top-up $25 one-time, SMS top-up $10 one-time → `STRIPE_PRICE_AGENCY_EXTRA_CLIENT`, `STRIPE_PRICE_AI_TOPUP`, `STRIPE_PRICE_SMS_TOPUP` (Agency/Business prices: see Stripe above; Business uses the same top-ups). In the Customer Portal allow changing the extra-client quantity. The existing webhook events are enough (top-ups arrive as `checkout.session.completed`).
 2. **OpenRouter:** create a dedicated key → `PLATFORM_OPENROUTER_KEY`, and set a monthly credit limit on it in OpenRouter as a global backstop (the app already hard-caps each agency).
 3. **Twilio:** buy a number → `TWILIO_FROM`; for US numbers complete A2P 10DLC brand + campaign registration (use case: account notifications) before texts deliver.
 4. **Resend:** the domains API needs a plan that allows enough domains (one per client with a sending domain). For the email channel, enable receiving on `INBOUND_EMAIL_DOMAIN` (add the MX record Resend shows), add a webhook `APP_URL/api/email/inbound` for `email.received` → `RESEND_WEBHOOK_SECRET`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAddClient, canAddHostname, canAddWidget, clientActive, clientLimit, getPlanLimits, remainingPages, widgetActive } from "./plan";
+import { canAddClient, canAddHostname, canAddWidget, clientActive, clientLimit, getPlanLimits, isPaid, remainingPages, widgetActive } from "./plan";
 
 describe("getPlanLimits", () => {
   it("Free: 1 widget, 20 knowledge pages, badge forced", () => {
@@ -74,5 +74,35 @@ describe("Agency gating", () => {
   it("included AI and SMS caps", () => {
     expect(agency).toMatchObject({ includedAiConversations: 5_000, includedAiCostMicros: 15_000_000, smsPerMonth: 300 });
     expect(pro.includedAiConversations).toBe(0);
+  });
+});
+
+describe("Business gating", () => {
+  const pro = getPlanLimits({ plan: "PRO" });
+  const business = getPlanLimits({ plan: "BUSINESS" });
+  it("Business includes everything in Pro", () => {
+    for (const k of ["widgets", "knowledgePages", "removeBadge", "slackAlerts"] as const) expect(business[k]).toBe(pro[k]);
+  });
+  it("1,500 AI conversations or $5, 100 texts, one inbox, one sending domain, one hostname", () => {
+    expect(business).toMatchObject({
+      includedAiConversations: 1_500,
+      includedAiCostMicros: 5_000_000,
+      smsPerMonth: 100,
+      emailInboxesPerClient: 1,
+      sendingDomainsPerClient: 1,
+      customHostnames: 1,
+      whiteLabel: true,
+    });
+    expect(canAddHostname(business, 0)).toBe(true);
+    expect(canAddHostname(business, 1)).toBe(false);
+  });
+  it("no client workspaces (Agency only)", () => {
+    expect(business.clientWorkspaces).toBe(0);
+    expect(canAddClient(business, 5, 0)).toBe(false);
+    expect(clientLimit(business, 3)).toBe(0);
+  });
+  it("paid plans in order", () => {
+    expect(isPaid("BUSINESS")).toBe(true);
+    expect(isPaid("FREE")).toBe(false);
   });
 });

@@ -36,7 +36,7 @@ async function main() {
     const res = await page.goto(`${base}/?ref=${ref}`);
     check(res?.status() === 200, "landing page renders");
     check(await page.getByRole("heading", { level: 1, name: "Your website's front desk." }).isVisible(), "hero headline");
-    for (const text of ["Pay for a front desk, not a meter", "Open in an afternoon", "Three plans. All have unlimited seats.", "Is my API key safe?"])
+    for (const text of ["Pay for a front desk, not a meter", "Open in an afternoon", "Four plans. All have unlimited seats.", "Is my API key safe?"])
       check(await page.getByText(text).first().isVisible(), `section: ${text}`);
     const ctas = await page.locator("[data-cta=signup]").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
     check(ctas.length >= 3 && ctas.every((h) => h === `/signup?ref=${ref}`), `all ${ctas.length} signup CTAs keep ?ref=`);

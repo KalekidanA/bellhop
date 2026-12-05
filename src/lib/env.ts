@@ -8,7 +8,13 @@ const schema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_PRICE_PRO: z.string().optional(),
+  STRIPE_PRICE_BUSINESS: z.string().optional(),
   STRIPE_PRICE_AGENCY: z.string().optional(),
+  STRIPE_PRICE_PRO_FOUNDING: z.string().optional(),
+  STRIPE_PRICE_BUSINESS_FOUNDING: z.string().optional(),
+  STRIPE_PRICE_AGENCY_FOUNDING: z.string().optional(),
+  /** Founding-member places (first N paying workspaces). */
+  FOUNDING_LIMIT: z.coerce.number().int().min(0).default(100),
   STRIPE_PRICE_AGENCY_EXTRA_CLIENT: z.string().optional(),
   STRIPE_PRICE_AI_TOPUP: z.string().optional(),
   STRIPE_PRICE_SMS_TOPUP: z.string().optional(),

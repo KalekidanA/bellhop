@@ -18,7 +18,7 @@ export async function customHostFor(hostHeader: string | null | undefined): Prom
     where: { hostname: host },
     select: { agencyId: true, status: true, agency: { select: { plan: true, name: true, brandName: true, brandLogoUrl: true, brandColor: true } } },
   });
-  const info = row && row.status === "active" && row.agency.plan === "AGENCY" ? { agencyId: row.agencyId, status: row.status, brand: resolveBrand(row.agency) } : null;
+  const info = row && row.status === "active" && (row.agency.plan === "AGENCY" || row.agency.plan === "BUSINESS") ? { agencyId: row.agencyId, status: row.status, brand: resolveBrand(row.agency) } : null;
   cache.set(host, { at: Date.now(), info });
   return info;
 }

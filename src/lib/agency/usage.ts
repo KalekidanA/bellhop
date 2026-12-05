@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
-import { AI_BLOCK, SMS_BLOCK } from "./quota";
+import { AI_BLOCK, SMS_BLOCK, type AiAllowance } from "./quota";
 
 /**
- * Pooled agency usage. Every counter moves through a single conditional UPDATE whose WHERE clause
+ * Pooled usage per paying workspace (an Agency and its clients, or one Business workspace; the
+ * pool's id is called `agencyId` for both). Every counter moves through a single conditional UPDATE whose WHERE clause
  * is the cap, so concurrent requests can never push usage past it (row lock serialises them).
  */
 
@@ -23,7 +24,8 @@ export type AiReservation = { ok: true; ledgerId: string; newConversation: boole
  * Reserves the worst-case cost of one Bellhop AI reply (and one conversation the first time this
  * conversation is answered this period). Refused, nothing changes.
  */
-export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number }): Promise<AiReservation> {
+export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number; base: AiAllowance }): Promise<AiReservation> {
+  const base = o.base;
   await ensureQuota(o.agencyId, o.period);
   const reserve = Math.max(1, Math.ceil(o.reserveMicros));
   try {
@@ -35,8 +37,8 @@ export async function reserveAi(o: { agencyId: string; workspaceId: string; conv
         UPDATE "UsageQuota"
         SET "aiConversations" = "aiConversations" + ${newConv}, "aiCostMicros" = "aiCostMicros" + ${reserve}
         WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}
-          AND "aiConversations" + ${newConv} <= ${AI_BLOCK.conversations} * (1 + "aiTopups")
-          AND "aiCostMicros" + ${reserve} <= ${AI_BLOCK.costMicros}::int * (1 + "aiTopups")`;
+          AND "aiConversations" + ${newConv} <= ${base.conversations}::int + ${AI_BLOCK.conversations}::int * "aiTopups"
+          AND "aiCostMicros" + ${reserve} <= ${base.costMicros}::int + ${AI_BLOCK.costMicros}::int * "aiTopups"`;
       if (!updated) throw new CapReached();
       const row = await tx.usageLedger.create({
         data: { agencyId: o.agencyId, workspaceId: o.workspaceId, period: o.period, kind: "AI_CALL", units: newConv, costMicros: reserve, refId: null },
@@ -65,7 +67,8 @@ export async function settleAi(o: { agencyId: string; period: string; ledgerId: 
 }
 
 /** Counts one text against the pool. `refId` makes job retries idempotent. */
-export async function reserveSms(o: { agencyId: string; period: string; refId: string; workspaceId?: string }): Promise<"ok" | "duplicate" | "exhausted"> {
+export async function reserveSms(o: { agencyId: string; period: string; refId: string; workspaceId?: string; base: number }): Promise<"ok" | "duplicate" | "exhausted"> {
+  const base = o.base;
   await ensureQuota(o.agencyId, o.period);
   try {
     return await db.$transaction(async (tx) => {
@@ -76,7 +79,7 @@ export async function reserveSms(o: { agencyId: string; period: string; refId: s
       if (!inserted) return "duplicate" as const;
       const updated = await tx.$executeRaw`
         UPDATE "UsageQuota" SET "smsUsed" = "smsUsed" + 1
-        WHERE "agencyId" = ${o.agencyId} AND period = ${o.period} AND "smsUsed" + 1 <= ${SMS_BLOCK} * (1 + "smsTopups")`;
+        WHERE "agencyId" = ${o.agencyId} AND period = ${o.period} AND "smsUsed" + 1 <= ${base}::int + ${SMS_BLOCK}::int * "smsTopups"`;
       if (!updated) throw new CapReached();
       return "ok" as const;
     });

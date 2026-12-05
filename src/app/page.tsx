@@ -5,14 +5,19 @@ import { redirect } from "next/navigation";
 import { customHostFor } from "@/lib/agency/custom-host";
 import { BellMark, Logo } from "@/components/logo";
 import { getDemoWidgetKey } from "@/lib/demo";
+import { foundingConfigured, foundingOffer } from "@/lib/billing/stripe";
+import { foundingLimit } from "@/lib/billing/founding";
+import { PAID_PLANS, PLAN_LABEL, PLAN_PRICE, type PaidPlan } from "@/lib/plan";
+import { PLAN_BLURB, PLAN_FEATURES } from "@/lib/pricing";
+import { PlanPrice } from "@/components/plan-price";
 
 export const metadata: Metadata = {
   title: { absolute: "Bellhop — your website's front desk" },
-  description: "AI answers from your own site, plus live chat with your team. $19/mo flat, unlimited seats, unlimited AI answers. Bring your own AI key.",
+  description: "AI answers from your own site, plus live chat with your team. $29/mo flat, unlimited seats, unlimited AI answers. Bring your own AI key.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "Bellhop — your website's front desk",
-    description: "$19/mo flat. Unlimited seats, unlimited AI answers, and a real human when it matters.",
+    description: "$29/mo flat. Unlimited seats, unlimited AI answers, and a real human when it matters.",
     url: "/",
     siteName: "Bellhop",
     type: "website",
@@ -28,22 +33,11 @@ const steps = [
   { title: "Paste one line", body: "Drop the script tag on your site. The AI answers, and anything it can't handle comes to your team's inbox, live." },
 ];
 
-const free = ["Unlimited seats", "1 widget", "Up to 20 knowledge pages", "Unlimited AI answers on your key", "Email + webhook alerts", "“Powered by Bellhop” badge"];
-const agency = [
-  "Everything in Pro",
-  "15 client workspaces on one bill (+$9/mo per extra client)",
-  "Up to 5,000 AI conversations/month included (or $15 of AI, whichever comes first), then your own key or a top-up",
-  "Full white-label: your brand, domain and client login",
-  "300 SMS escalation texts/month",
-  "Client email inbox + sending domain",
-  "Monthly client reports, CSV exports",
-];
-const pro = ["Unlimited seats", "Unlimited widgets", "Unlimited knowledge pages", "Unlimited AI answers on your key", "Remove the badge, custom branding", "Slack + priority email alerts"];
 
 const faq = [
   {
     q: "What does “bring your own key” mean?",
-    a: "Bellhop uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $19 with unlimited answers.",
+    a: "Bellhop uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $29 with unlimited answers. On Business and Agency, AI is included up to a hard monthly cap, so you don't need a key at all.",
   },
   {
     q: "Is my API key safe?",
@@ -58,12 +52,20 @@ const faq = [
     a: "No. The Free plan is free forever, with unlimited seats. Upgrade to Pro when you need more widgets, more pages or your own branding.",
   },
   {
+    q: "What are the Business plan's limits?",
+    a: "Business is $89/mo for one business. AI is included up to 1,500 conversations or $5 of AI usage a month, whichever comes first. After that, your own AI key takes over automatically if you've connected one; otherwise chats go to your team until your billing date, or you add +5,000 conversations for $25. SMS alerts are capped at 100 texts a month (+300 for $10). You also get one support email inbox, one sending domain, one custom domain, full white-label, monthly reports and CSV exports. We never charge more than you bought.",
+  },
+  {
     q: "What are the Agency plan's limits?",
-    a: "Agency is $189/mo for 15 client workspaces. Bellhop AI is included up to 5,000 conversations or $15 of AI usage a month, whichever comes first, pooled across your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add +5,000 conversations for $25. SMS alerts are capped at 300 texts a month (+300 for $10). We never charge more than you bought.",
+    a: "Agency is $249/mo for 15 client workspaces. AI is included up to 5,000 conversations or $15 of AI usage a month, whichever comes first, pooled across your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add +5,000 conversations for $25. SMS alerts are capped at 300 texts a month (+300 for $10). We never charge more than you bought.",
+  },
+  {
+    q: "What is founding-member pricing?",
+    a: `The first ${foundingLimit()} paying workspaces get Pro for $${PLAN_PRICE.PRO.founding}, Business for $${PLAN_PRICE.BUSINESS.founding} or Agency for $${PLAN_PRICE.AGENCY.founding} a month, locked for as long as the subscription stays active, even if you switch plans. If you cancel, the founding price ends and a new subscription is at the regular price.`,
   },
   {
     q: "Can I cancel?",
-    a: "Any time, from the billing page. You keep Pro until the end of the period you paid for, then drop back to Free. Nothing is deleted.",
+    a: "Any time, from the billing page. You keep your plan until the end of the period you paid for, then drop back to Free. Nothing is deleted.",
   },
 ];
 
@@ -88,6 +90,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
   const { ref } = await searchParams;
   const signup = ref && REF.test(ref) ? `/signup?ref=${encodeURIComponent(ref)}` : "/signup";
   const demoKey = await getDemoWidgetKey();
+  const offer = await foundingOffer();
+  const plans: { name: string; plan: PaidPlan | null; note: string; items: string[]; cta: string }[] = [
+    { name: "Free", plan: null, note: "forever", items: PLAN_FEATURES.FREE, cta: "Start free" },
+    ...PAID_PLANS.map((plan) => ({
+      name: PLAN_LABEL[plan],
+      plan,
+      note: PLAN_BLURB[plan],
+      items: PLAN_FEATURES[plan],
+      cta: plan === "PRO" ? "Start free, upgrade anytime" : `Start free, upgrade to ${PLAN_LABEL[plan]}`,
+    })),
+  ];
 
   return (
     <div className="mx-auto max-w-5xl px-6">
@@ -110,9 +123,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         <section className="py-20 sm:py-28">
           <h1 className="max-w-3xl text-4xl leading-tight sm:text-6xl">Your website&apos;s front desk.</h1>
           <p className="mt-6 max-w-xl text-lg text-ink/80">
-            $19/mo flat, unlimited seats, unlimited AI answers. Bellhop answers visitors from your own pages and hands the tricky ones to a real
+            $29/mo flat, unlimited seats, unlimited AI answers. Bellhop answers visitors from your own pages and hands the tricky ones to a real
             person on your team.
           </p>
+          {offer && foundingConfigured("PRO") && (
+            <p className="mt-3 text-sm text-stone" data-testid="hero-founding">
+              Founding members pay <s>${PLAN_PRICE.PRO.regular}</s> <span className="text-ember">${PLAN_PRICE.PRO.founding}/mo</span>, locked while subscribed.{" "}
+              {offer.left} of {offer.limit} spots left.
+            </p>
+          )}
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Cta href={signup} />
             {demoKey && <span className="text-sm text-stone">Or try the chat in the corner. It&apos;s the real thing.</span>}
@@ -149,7 +168,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
                 <tr>
                   <th className="p-4 font-normal text-stone">5 people, 500 AI answers a month</th>
                   <td className="p-4">≈ $640 / month</td>
-                  <td className="p-4 font-medium">$19 / month + a few dollars of AI usage</td>
+                  <td className="p-4 font-medium">$29 / month + a few dollars of AI usage</td>
                 </tr>
               </tbody>
             </table>
@@ -177,35 +196,55 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
 
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-6 border-t border-line py-20">
           <h2 id="pricing-title" className="text-3xl">
-            Three plans. All have unlimited seats.
+            Four plans. All have unlimited seats.
           </h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {[
-              { name: "Free", price: "$0", note: "forever", items: free, cta: "Start free" },
-              { name: "Pro", price: "$19", note: "per month, flat", items: pro, cta: "Start free, upgrade anytime" },
-              { name: "Agency", price: "$189", note: "per month, hard caps", items: agency, cta: "Start free, upgrade to Agency" },
-            ].map((p) => (
-              <div key={p.name} className={`flex flex-col rounded-xl border bg-card p-6 ${p.name === "Pro" ? "border-ember" : "border-line"}`}>
-                <h3 className="text-xl">{p.name}</h3>
-                <p className="mt-3">
-                  <span className="font-serif text-4xl">{p.price}</span> <span className="text-sm text-stone">{p.note}</span>
-                </p>
-                <ul className="mt-6 flex-1 space-y-2 text-sm">
-                  {p.items.map((item) => (
-                    <li key={item} className="flex gap-2">
-                      <span className="text-moss" aria-hidden="true">
-                        ✓
-                      </span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-8">
-                  <Cta href={signup} ghost={p.name === "Free"}>{p.cta}</Cta>
+          {offer ? (
+            <p className="mt-3 max-w-2xl text-ink/80" data-testid="founding-left">
+              Founding members: the first {offer.limit} paying workspaces keep a lower price for as long as they stay subscribed.{" "}
+              <span className="font-medium text-ember">
+                {offer.left} of {offer.limit} founding spots left.
+              </span>
+            </p>
+          ) : null}
+          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            {plans.map((p) => {
+              const founding = !!offer && !!p.plan && foundingConfigured(p.plan);
+              return (
+                <div key={p.name} className={`flex flex-col rounded-xl border bg-card p-6 ${p.plan === "PRO" ? "border-ember" : "border-line"}`}>
+                  <h3 className="text-xl">{p.name}</h3>
+                  <div className="mt-3">
+                    {p.plan ? (
+                      <PlanPrice plan={p.plan} founding={founding} spots={founding ? offer : null} large />
+                    ) : (
+                      <p>
+                        <span className="font-serif text-4xl">$0</span> <span className="text-sm text-stone">{p.note}</span>
+                      </p>
+                    )}
+                  </div>
+                  {p.plan && <p className="mt-2 text-sm text-stone">{p.note}</p>}
+                  <ul className="mt-6 flex-1 space-y-2 text-sm">
+                    {p.items.map((item) => (
+                      <li key={item} className="flex gap-2">
+                        <span className="text-moss" aria-hidden="true">
+                          ✓
+                        </span>
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-8">
+                    <Cta href={signup} ghost={!p.plan}>
+                      {p.cta}
+                    </Cta>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+          <p className="mt-4 text-xs text-stone">
+            Included AI on Business and Agency has hard caps: when it&apos;s used up, your own key takes over or chats go to your team. Top-ups: +5,000 AI
+            conversations / +$15 of AI for $25, +300 texts for $10. Never charged beyond what you bought.
+          </p>
         </section>
 
         <section id="faq" aria-labelledby="faq-title" className="scroll-mt-6 border-t border-line py-20">

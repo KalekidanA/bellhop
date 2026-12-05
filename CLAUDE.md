@@ -12,9 +12,9 @@ You are a senior full-stack engineer building **Bellhop**, a lean, production-re
 6. Vitest tests only for risky logic: encryption, PKCE, plan gating, chunking/retrieval, webhook signature checks.
 
 ## Product
-- **Positioning:** flat price, unlimited seats, unlimited AI + live chat resolutions. Plans: Free / Pro **$29** / Business **$89** / Agency **$249** (see Phase 11; founding-member prices $19 / $69 / $189). BYOK AI key on Free/Pro, so our AI cost there is $0.
+- **Positioning:** flat price, unlimited seats, unlimited AI + live chat resolutions. Plans: Free / Pro **$29** / Business **$89** / Agency **$249** (see Phase 11; founding-member prices $21 / $72 / $199). BYOK AI key on Free/Pro, so our AI cost there is $0.
 - **Free:** unlimited seats, 1 widget, ≤20 indexed knowledge pages, "Powered by Bellhop" badge always shown, email + webhook alerts.
-- **Pro ($29/mo, Stripe; founding $19):** unlimited seats/widgets/knowledge pages, removable badge + custom branding, priority email/Slack escalation alerts.
+- **Pro ($29/mo, Stripe; founding $21):** unlimited seats/widgets/knowledge pages, removable badge + custom branding, priority email/Slack escalation alerts.
 - **Viral loop:** free widgets show "Powered by Bellhop" linking to `https://bellhop.thalorlabs.app/?ref=<workspace.referralCode>`. Store `ref` on signup as `referredByCode`.
 - **Out of scope:** SSO, visual workflow builder, multi-brand permissions, analytics dashboards, mobile apps, integrations beyond Slack/webhook/email.
 
@@ -125,12 +125,12 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
   - Full white-label for that one business (no Bellhop name visitor-facing). Custom domain for the widget: **1** hostname.
   - Monthly report email, CSV exports, "Book setup" button.
   - No client workspaces (that stays Agency-only).
-- **Founding members:** the first **100 paying workspaces in total** (any paid plan) get founding prices **locked for as long as their subscription stays active**: Pro $19, Business $69, Agency $189 (`STRIPE_PRICE_PRO_FOUNDING`, `STRIPE_PRICE_BUSINESS_FOUNDING`, `STRIPE_PRICE_AGENCY_FOUNDING`, plus `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` unchanged).
+- **Founding members:** the first **100 paying workspaces in total** (any paid plan) get founding prices **locked for as long as their subscription stays active**: Pro $21, Business $72, Agency $199 (`STRIPE_PRICE_PRO_FOUNDING`, `STRIPE_PRICE_BUSINESS_FOUNDING`, `STRIPE_PRICE_AGENCY_FOUNDING`, plus `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` unchanged).
   - A `FoundingSlot` counter claimed atomically at checkout (conditional update; reserved for 30 min while checkout is open, released on expiry; confirmed by the webhook). Never more than 100 confirmed.
   - Upgrades/downgrades between paid plans keep founding status (swap to that plan's founding price). Cancel → status lost; resubscribing pays the normal price.
-  - Landing + Billing show the regular price with the founding price beside it and a live "X of 100 founding spots left" line; hide it when sold out. `FOUNDING_LIMIT` env (default 100).
+  - While founding spots remain, the landing pricing cards and the Billing/upgrade page show the regular price crossed out (`<s>`, muted Stone) next to the founding price, e.g. "~~$29~~ $21/mo — founding price, X of 100 spots left"; hero/FAQ copy consistent with it. Once all are taken, only the regular price (no strikethrough). `FOUNDING_LIMIT` env (default 100).
 - Webhook maps all 7 price ids → plan + founding flag.
-- Tests: price-id mapping, Business quota caps (1,500 / $5 / 100 SMS), founding counter never exceeds 100 under 50 concurrent checkouts, reservation expiry, founding status kept on plan switch and lost on cancel.
+- Tests: strikethrough rendered while spots remain and gone when sold out, price-id mapping, Business quota caps (1,500 / $5 / 100 SMS), founding counter never exceeds 100 under 50 concurrent checkouts, reservation expiry, founding status kept on plan switch and lost on cancel.
 
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`

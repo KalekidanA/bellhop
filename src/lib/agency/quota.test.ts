@@ -4,6 +4,7 @@ import {
   aiCaps,
   billingPeriod,
   chooseAiRoute,
+  includedQuota,
   PLATFORM_LIMITS,
   smsBody,
   smsCap,
@@ -11,6 +12,7 @@ import {
   usageAlertLevel,
   worstCaseCostMicros,
 } from "./quota";
+import { getPlanLimits } from "@/lib/plan";
 
 describe("caps", () => {
   it("included AI is 5,000 conversations or $15; each top-up adds one block", () => {
@@ -21,6 +23,15 @@ describe("caps", () => {
   it("SMS is 300 per month plus 300 per top-up", () => {
     expect(smsCap(0)).toBe(300);
     expect(smsCap(2)).toBe(900);
+  });
+  it("Business: 1,500 conversations or $5 and 100 texts; top-ups add the same blocks as Agency", () => {
+    const base = includedQuota(getPlanLimits({ plan: "BUSINESS" }));
+    expect(base).toEqual({ ai: { conversations: 1_500, costMicros: 5_000_000 }, sms: 100 });
+    expect(aiCaps(0, base.ai)).toEqual({ conversations: 1_500, costMicros: 5_000_000 });
+    expect(aiCaps(1, base.ai)).toEqual({ conversations: 6_500, costMicros: 20_000_000 });
+    expect(smsCap(0, base.sms)).toBe(100);
+    expect(smsCap(1, base.sms)).toBe(400);
+    expect(includedQuota(getPlanLimits({ plan: "AGENCY" }))).toEqual({ ai: AI_BLOCK, sms: 300 });
   });
 });
 

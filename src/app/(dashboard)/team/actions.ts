@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl, env } from "@/lib/env";
 import { linkEmail, sendEmail } from "@/lib/email";
+import { mailIdentity } from "@/lib/agency/branding";
 import { hmacToken, randomToken } from "@/lib/tokens";
 import type { FormState } from "../../(auth)/actions";
 
@@ -40,11 +41,15 @@ export async function inviteMember(_: FormState, form: FormData): Promise<FormSt
       },
     }),
   ]);
+  const { brand, from, emailBrand } = await mailIdentity(workspace.id);
+  const on = brand.whiteLabel ? "" : ` on ${brand.name}`;
   await sendEmail({
     to: email,
-    subject: `${user.name ?? user.email} invited you to ${workspace.name} on Bellhop`,
+    from,
+    subject: `${user.name ?? user.email} invited you to ${workspace.name}${on}`,
     ...linkEmail({
-      heading: `Join ${workspace.name} on Bellhop`,
+      brand: emailBrand,
+      heading: `Join ${workspace.name}${on}`,
       body: `${user.name ?? user.email} invited you to help answer customers. This invite expires in ${INVITE_DAYS} days.`,
       cta: "Accept invite",
       url: `${appUrl()}/invite/${token}`,

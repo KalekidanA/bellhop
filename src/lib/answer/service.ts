@@ -142,7 +142,7 @@ async function answer(conversationId: string) {
   for (let i = history.length - 1; i >= 0 && history[i]!.sender === "VISITOR"; i--) trailing.unshift(history[i]!.content);
   const question = trailing.join("\n");
 
-  // Which key answers: Bellhop AI (Agency, metered against hard caps) → the workspace's own key → a human.
+  // Which key answers: Bellhop AI (Business/Agency, metered against hard caps) → the workspace's own key → a human.
   const agency = await agencyContextFor(convo.workspaceId);
   const platformReplies = agency ? await db.message.count({ where: { conversationId, platformAi: true } }) : 0;
   const routeInput = { agencyActive: !!agency?.active, platformConfigured: platformAiConfigured(), platformReplies };
@@ -151,7 +151,7 @@ async function answer(conversationId: string) {
   let reservation: { ledgerId: string } | null = null;
   let quota: "ok" | "exhausted" = "ok";
   if (agency && platformEligible(routeInput)) {
-    const r = await reserveAi({ agencyId: agency.agencyId, workspaceId: convo.workspaceId, conversationId, period: agency.period, reserveMicros });
+    const r = await reserveAi({ agencyId: agency.agencyId, workspaceId: convo.workspaceId, conversationId, period: agency.period, reserveMicros, base: agency.base.ai });
     if (r.ok) reservation = r;
     else {
       quota = "exhausted";

@@ -5,7 +5,7 @@ import { switchWorkspace } from "../settings/actions";
 import { getCurrentWorkspace, canManage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { clientActive, clientLimit, getPlanLimits } from "@/lib/plan";
+import { clientActive, clientLimit, getPlanLimits, PLAN_PRICE } from "@/lib/plan";
 import { agencyContextFor } from "@/lib/agency/context";
 import { inboundAddress, loadBrand } from "@/lib/agency/branding";
 import {
@@ -72,14 +72,16 @@ export default async function AgencyPage() {
   if (!agency) {
     return (
       <>
-        <PageHeader title="Agency" description="Run support for your clients under your own brand." />
+        <PageHeader title="Brand & channels" description="Your own brand, domain, support inbox and text alerts." />
         <p className="max-w-xl text-sm text-stone">
-          The Agency plan ($189/mo) adds 15 client workspaces on one bill, full white-label with your own domain, included AI, SMS alerts, client email inboxes and monthly client reports. Upgrade from Billing.
+          The Business plan (${PLAN_PRICE.BUSINESS.regular}/mo) adds full white-label, your own domain, included AI (no key needed), text alerts, an email support inbox and monthly reports. The
+          Agency plan (${PLAN_PRICE.AGENCY.regular}/mo) adds 15 client workspaces on one bill. Upgrade from Billing.
         </p>
       </>
     );
   }
-  const isAgency = !agency.isClient;
+  const isAgency = !agency.isClient && !agency.isBusiness;
+  const ownsDomains = !agency.isClient;
   const admin = canManage(membership.role);
   const owner = membership.role === "OWNER";
   const brand = await loadBrand(workspace.id);
@@ -94,7 +96,7 @@ export default async function AgencyPage() {
   const members = isAgency
     ? await db.membership.findMany({ where: { workspaceId: workspace.id, role: { not: "OWNER" } }, include: { user: { select: { email: true, name: true, memberships: { select: { workspaceId: true } } } } } })
     : [];
-  const hostnames = isAgency ? await db.customHostname.findMany({ where: { agencyId: workspace.id }, orderBy: { createdAt: "asc" } }) : [];
+  const hostnames = ownsDomains ? await db.customHostname.findMany({ where: { agencyId: workspace.id }, orderBy: { createdAt: "asc" } }) : [];
   const seats = clientLimit(limits, workspace.agencyExtraClients);
   const target = env().CUSTOM_HOSTNAME_TARGET ?? new URL(env().APP_URL).host;
 
@@ -102,7 +104,9 @@ export default async function AgencyPage() {
     <>
       <PageHeader
         title={isAgency ? "Agency" : "Brand & channels"}
-        description={isAgency ? "Clients, white-label, domains and team access." : "This client's brand, email and text alerts."}
+        description={
+          isAgency ? "Clients, white-label, domains and team access." : agency.isBusiness ? "Your brand, domain, email and text alerts." : "This client's brand, email and text alerts."
+        }
       />
       <div className="max-w-3xl space-y-6">
         {!agency.active && (
@@ -195,7 +199,13 @@ export default async function AgencyPage() {
         {admin && (
           <Section
             title="Brand"
-            description={isAgency ? "Shown to clients and their visitors instead of Bellhop. Clients use this unless they set their own." : "Leave blank to use the agency's brand."}
+            description={
+              isAgency
+                ? "Shown to clients and their visitors instead of Bellhop. Clients use this unless they set their own."
+                : agency.isBusiness
+                  ? "Shown to your visitors and team instead of Bellhop."
+                  : "Leave blank to use the agency's brand."
+            }
           >
             <ActionForm action={saveBrand} submit="Save brand" variant="ghost">
               <div className="grid gap-3 sm:grid-cols-3">
@@ -216,8 +226,15 @@ export default async function AgencyPage() {
           </Section>
         )}
 
-        {isAgency && admin && (
-          <Section title="Custom domains" description="Serve the widget, its API and your clients' login from your own domain. Up to 5.">
+        {ownsDomains && admin && (
+          <Section
+            title={limits.customHostnames === 1 ? "Custom domain" : "Custom domains"}
+            description={
+              isAgency
+                ? `Serve the widget, its API and your clients' login from your own domain. Up to ${limits.customHostnames}.`
+                : "Serve the widget, its API and your team's login from your own domain. One included."
+            }
+          >
             {hostnames.map((h) => (
               <div key={h.id} className="space-y-2 border-t border-line pt-3">
                 <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -236,7 +253,7 @@ export default async function AgencyPage() {
                 />
                 {h.status === "active" && (
                   <p className="text-xs text-stone">
-                    Client login: https://{h.hostname}/login · Widget: <code>&lt;script src=&quot;https://{h.hostname}/widget.js&quot; data-key=&quot;…&quot; async&gt;&lt;/script&gt;</code>
+                    {isAgency ? "Client login" : "Login"}: https://{h.hostname}/login · Widget: <code>&lt;script src=&quot;https://{h.hostname}/widget.js&quot; data-key=&quot;…&quot; async&gt;&lt;/script&gt;</code>
                   </p>
                 )}
                 <div className="flex gap-3">
@@ -299,7 +316,23 @@ export default async function AgencyPage() {
           </Section>
         )}
 
-        <Section title="My text alerts" description="Get a text when a chat here needs a human. Texts come from your agency's monthly pool.">
+        {agency.isBusiness && admin && (
+          <Section title="Exports" description="Download every conversation or the visitor emails you've captured.">
+            <p className="flex flex-wrap gap-4 text-sm">
+              <a className="underline underline-offset-2" href={`/api/agency/export?workspaceId=${workspace.id}&kind=transcripts`}>
+                Transcripts CSV
+              </a>
+              <a className="underline underline-offset-2" href={`/api/agency/export?workspaceId=${workspace.id}&kind=emails`}>
+                Visitor emails CSV
+              </a>
+            </p>
+          </Section>
+        )}
+
+        <Section
+          title="My text alerts"
+          description={`Get a text when a chat here needs a human. Texts come from ${agency.isBusiness ? `your plan's ${agency.base.sms} a month` : "your agency's monthly pool"}.`}
+        >
           {me?.phoneVerifiedAt ? (
             <>
               <p className="text-sm">

@@ -1,3 +1,4 @@
+import type { PlanLimits } from "@/lib/plan";
 import type { ChatMessage } from "@/lib/ai/provider";
 import type { ContextChunk } from "@/lib/answer/prompt";
 
@@ -19,11 +20,20 @@ export const PLATFORM_LIMITS = {
   maxPrice: { prompt: 0.6, completion: 2.4 },
 } as const;
 
-export const aiCaps = (topups: number) => ({
-  conversations: AI_BLOCK.conversations * (1 + topups),
-  costMicros: AI_BLOCK.costMicros * (1 + topups),
+export type AiAllowance = { conversations: number; costMicros: number };
+
+/** The plan's own allowance per billing period (Agency 5,000 / $15 / 300; Business 1,500 / $5 / 100). */
+export const includedQuota = (limits: PlanLimits): { ai: AiAllowance; sms: number } => ({
+  ai: { conversations: limits.includedAiConversations, costMicros: limits.includedAiCostMicros },
+  sms: limits.smsPerMonth,
 });
-export const smsCap = (topups: number) => SMS_BLOCK * (1 + topups);
+
+/** The plan's allowance plus one Agency-size block per top-up (same $25 / $10 top-ups on every plan). */
+export const aiCaps = (topups: number, base: AiAllowance = AI_BLOCK) => ({
+  conversations: base.conversations + AI_BLOCK.conversations * topups,
+  costMicros: base.costMicros + AI_BLOCK.costMicros * topups,
+});
+export const smsCap = (topups: number, base: number = SMS_BLOCK) => base + SMS_BLOCK * topups;
 
 /** Upper bound on one call's cost: every input byte billed as a token, full output, at the max price. */
 export function worstCaseCostMicros(promptBytes: number, maxOutputTokens: number = PLATFORM_LIMITS.maxOutputTokens) {

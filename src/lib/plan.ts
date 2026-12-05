@@ -30,6 +30,17 @@ const NONE = {
 
 const FREE: PlanLimits = { widgets: 1, knowledgePages: 20, removeBadge: false, slackAlerts: false, ...NONE };
 const PRO: PlanLimits = { widgets: Infinity, knowledgePages: Infinity, removeBadge: true, slackAlerts: true, ...NONE };
+/** One business, fully white-labelled, with smaller capped extras and no client workspaces. */
+const BUSINESS: PlanLimits = {
+  ...PRO,
+  whiteLabel: true,
+  customHostnames: 1,
+  includedAiConversations: 1_500,
+  includedAiCostMicros: 5_000_000,
+  smsPerMonth: 100,
+  sendingDomainsPerClient: 1,
+  emailInboxesPerClient: 1,
+};
 const AGENCY: PlanLimits = {
   ...PRO,
   clientWorkspaces: 15,
@@ -42,10 +53,22 @@ const AGENCY: PlanLimits = {
   emailInboxesPerClient: 1,
 };
 
-const LIMITS: Record<Plan, PlanLimits> = { FREE, PRO, AGENCY };
+const LIMITS: Record<Plan, PlanLimits> = { FREE, PRO, BUSINESS, AGENCY };
 
-export const PLAN_LABEL: Record<Plan, string> = { FREE: "Free", PRO: "Pro", AGENCY: "Agency" };
-export const isPaid = (plan: Plan) => plan === "PRO" || plan === "AGENCY";
+export const PLAN_LABEL: Record<Plan, string> = { FREE: "Free", PRO: "Pro", BUSINESS: "Business", AGENCY: "Agency" };
+export const PAID_PLANS = ["PRO", "BUSINESS", "AGENCY"] as const;
+export type PaidPlan = (typeof PAID_PLANS)[number];
+export const isPaid = (plan: Plan): plan is PaidPlan => (PAID_PLANS as readonly string[]).includes(plan);
+
+/** Monthly USD prices: regular and founding-member (first FOUNDING_LIMIT paying workspaces, locked while subscribed). */
+export const PLAN_PRICE: Record<PaidPlan, { regular: number; founding: number }> = {
+  PRO: { regular: 29, founding: 21 },
+  BUSINESS: { regular: 89, founding: 72 },
+  AGENCY: { regular: 249, founding: 199 },
+};
+
+/** Plans with Bellhop-paid extras (included AI, texts, white-label, own domains, reports, exports, setup). */
+export const hasIncludedExtras = (plan: Plan) => getPlanLimits({ plan }).includedAiConversations > 0;
 
 // The one place plan gating reads from. `plan` is kept in sync with Stripe by the billing webhook
 // (client workspaces mirror their agency's plan).

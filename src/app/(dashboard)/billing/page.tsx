@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { getCurrentWorkspace } from "@/lib/auth";
-import { agencyConfigured, stripeConfigured } from "@/lib/billing/stripe";
+import { foundingConfigured, foundingOffer, planConfigured, stripeConfigured } from "@/lib/billing/stripe";
 import { db } from "@/lib/db";
-import { clientLimit, getPlanLimits, PLAN_LABEL } from "@/lib/plan";
+import { clientLimit, getPlanLimits, isPaid, PAID_PLANS, PLAN_LABEL } from "@/lib/plan";
+import { PLAN_BLURB, PLAN_FEATURES, price } from "@/lib/pricing";
+import { PlanPrice } from "@/components/plan-price";
 import { ActionForm } from "@/components/action-form";
 import { agencyContextFor, usageSummary } from "@/lib/agency/context";
 import { loadBrand } from "@/lib/agency/branding";
@@ -52,8 +54,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     db.knowledgeSource.aggregate({ where: { workspaceId: workspace.id }, _sum: { pageCount: true } }),
   ]);
   const limits = getPlanLimits(workspace);
-  const pro = workspace.plan !== "FREE";
+  const paidPlan = isPaid(workspace.plan) ? workspace.plan : null;
+  const pro = !!paidPlan;
   const isAgency = workspace.plan === "AGENCY";
+  const extras = !!agency;
+  const offer = pro ? null : await foundingOffer();
+  const planPrice = paidPlan ? `${price(paidPlan, workspace.founding)}/mo` : "$0";
   const owner = membership.role === "OWNER";
   const status = workspace.subscriptionStatus;
 
@@ -63,10 +69,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     ["Knowledge pages", cap(limits.knowledgePages), `${pages._sum.pageCount ?? 0} indexed`],
     ["Remove “Powered by Bellhop”", limits.removeBadge ? "Yes" : "No", ""],
     ["Slack alerts", limits.slackAlerts ? "Yes" : "No", ""],
-    ...(isAgency
+    ...(isAgency ? ([["Client workspaces", String(clientLimit(limits, workspace.agencyExtraClients)), `${clients} in use`]] as [string, string, string][]) : []),
+    ...(extras
       ? ([
-          ["Client workspaces", String(clientLimit(limits, workspace.agencyExtraClients)), `${clients} in use`],
-          ["White-label + custom domains", "Yes, up to 5 domains", ""],
+          ["White-label + custom domains", `Yes, ${limits.customHostnames === 1 ? "1 domain" : `up to ${limits.customHostnames} domains`}`, ""],
+          ["Included AI per month", `${limits.includedAiConversations.toLocaleString()} conversations or $${limits.includedAiCostMicros / 1_000_000}`, ""],
+          ["SMS alerts per month", String(limits.smsPerMonth), ""],
         ] as [string, string, string][])
       : []),
   ];
@@ -77,7 +85,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <div className="max-w-2xl space-y-6">
         {checkout === "success" && !pro && (
           <p role="status" className="rounded-md border border-moss/30 bg-moss/5 px-3 py-2 text-sm text-moss">
-            Thanks! Pro turns on as soon as Stripe confirms the payment, usually within a few seconds. Refresh if it hasn&apos;t yet.
+            Thanks! Your plan turns on as soon as Stripe confirms the payment, usually within a few seconds. Refresh if it hasn&apos;t yet.
           </p>
         )}
         {checkout === "success" && pro && (
@@ -86,14 +94,24 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         {checkout === "cancelled" && <p className="rounded-md border border-line bg-card px-3 py-2 text-sm text-stone">Checkout cancelled. Nothing was charged.</p>}
         {status === "past_due" && (
           <p role="alert" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
-            Your last payment failed. Stripe will retry; update your card in Manage billing to keep Pro.
+            Your last payment failed. Stripe will retry; update your card in Manage billing to keep your plan.
           </p>
         )}
 
         <section className="rounded-xl border border-line bg-card p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-2xl">{PLAN_LABEL[workspace.plan]}</h2>
-            <span className="text-sm text-stone">{isAgency ? `$189/mo${workspace.agencyExtraClients ? ` + ${workspace.agencyExtraClients} × $9 extra clients` : ""}` : pro ? "$19/mo flat" : "$0"}</span>
+            <h2 className="text-2xl">
+              {PLAN_LABEL[workspace.plan]}
+              {workspace.founding && pro && (
+                <span className="ml-2 rounded-full border border-ember px-2 py-0.5 align-middle font-sans text-xs text-ember" data-testid="founding-badge">
+                  Founding member
+                </span>
+              )}
+            </h2>
+            <span className="text-sm text-stone">
+              {planPrice}
+              {isAgency && workspace.agencyExtraClients ? ` + ${workspace.agencyExtraClients} × $9 extra clients` : pro ? " flat" : ""}
+            </span>
           </div>
           <p className="mt-1 text-sm text-stone" data-testid="plan-status">
             {pro && workspace.planRenewsAt
@@ -103,6 +121,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               : pro
                 ? "Active."
                 : "1 widget, 20 knowledge pages and the Bellhop badge. Unlimited seats and AI answers."}
+            {workspace.founding && pro && " Your founding price is locked for as long as this subscription stays active, including plan switches."}
           </p>
 
           <table className="mt-5 w-full text-sm">
@@ -123,14 +142,60 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             ) : !stripeConfigured() ? (
               <p className="text-sm text-stone">Billing isn&apos;t set up on this server (STRIPE_SECRET_KEY / STRIPE_PRICE_PRO).</p>
             ) : (
-              <>
-                {!pro && <UpgradeButton />}
-                {!pro && agencyConfigured() && <UpgradeButton plan="AGENCY" />}
-                {workspace.stripeCustomerId && <PortalButton />}
-              </>
+              workspace.stripeCustomerId && <PortalButton />
             )}
           </div>
         </section>
+
+        {owner && stripeConfigured() && (
+          <section aria-labelledby="plans" className="space-y-4" data-testid="plans">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="plans" className="text-xl">
+                {pro ? "Change plan" : "Plans"}
+              </h2>
+              {offer && (
+                <span className="text-sm text-ember" data-testid="founding-left">
+                  {offer.left} of {offer.limit} founding spots left
+                </span>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {PAID_PLANS.filter(planConfigured).map((plan) => {
+                const current = workspace.plan === plan;
+                // Founding members keep founding prices on every plan; new subscribers see them while places last.
+                const founding = pro ? workspace.founding : !!offer && foundingConfigured(plan);
+                return (
+                  <div key={plan} className={`flex flex-col rounded-xl border bg-card p-5 ${current ? "border-ember" : "border-line"}`}>
+                    <h3 className="text-lg">{PLAN_LABEL[plan]}</h3>
+                    <p className="mt-1 text-xs text-stone">{PLAN_BLURB[plan]}</p>
+                    <div className="mt-3">
+                      <PlanPrice plan={plan} founding={founding} spots={pro ? null : offer} />
+                    </div>
+                    <ul className="mt-4 flex-1 space-y-1.5 text-xs">
+                      {PLAN_FEATURES[plan].map((f) => (
+                        <li key={f}>{f}</li>
+                      ))}
+                    </ul>
+                    <div className="mt-5">
+                      {current ? (
+                        <p className="text-sm text-stone">Current plan</p>
+                      ) : (
+                        <UpgradeButton plan={plan} primary={!pro && plan === "PRO"} label={`${pro ? "Switch" : "Upgrade"} to ${PLAN_LABEL[plan]}`} />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-stone">
+              {pro
+                ? "Switching is prorated. To cancel or update your card, use Manage billing. Cancelling ends founding pricing; resubscribing later is at the regular price."
+                : offer
+                  ? `The first ${offer.limit} paying workspaces keep the founding price for as long as their subscription stays active. Cancel anytime.`
+                  : "Cancel anytime from Manage billing."}
+            </p>
+          </section>
+        )}
         {topup === "success" && (
           <p role="status" className="rounded-md border border-moss/30 bg-moss/5 px-3 py-2 text-sm text-moss">Top-up paid. It applies as soon as Stripe confirms, usually within seconds.</p>
         )}
@@ -147,7 +212,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             <Meter label="AI cost" used={usage.ai.costMicros} cap={usage.ai.caps.costMicros} display={`${money(usage.ai.costMicros)} of ${money(usage.ai.caps.costMicros)}`} />
             <Meter label="SMS texts" used={usage.sms.used} cap={usage.sms.cap} display={`${usage.sms.used} of ${usage.sms.cap}`} />
             <p className="text-xs text-stone">
-              Bellhop AI stops at whichever AI limit comes first. Then clients with their own AI key switch to it automatically; the rest go to your team (Needs human). Over 300 texts, alerts arrive by email only. You&apos;re never charged beyond what you bought.
+              Included AI stops at whichever AI limit comes first. Then {isAgency ? "clients with their own AI key switch to it automatically; the rest go" : "your own AI key takes over if you've connected one; otherwise chats go"} to your team (Needs
+              human). Over {usage.sms.cap} texts, alerts arrive by email only. You&apos;re never charged beyond what you bought.
             </p>
             {owner && stripeConfigured() && (
               <div className="flex flex-wrap gap-3">
@@ -162,21 +228,18 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </section>
         )}
 
-        {isAgency && owner && (
+        {extras && owner && (
           <section className="rounded-xl border border-line bg-card p-6">
             <h2 className="text-xl">Done-for-you setup</h2>
-            <p className="mt-1 text-sm text-stone">We&apos;ll set up your first clients with you: brand, domain, knowledge and widgets. Tell us what you need.</p>
+            <p className="mt-1 text-sm text-stone">
+              We&apos;ll set {isAgency ? "up your first clients" : "everything up"} with you: brand, domain, knowledge and widgets. Tell us what you need.
+            </p>
             <ActionForm action={requestSetup} submit="Book setup" className="mt-4 space-y-3">
               <textarea name="note" rows={3} maxLength={2000} className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm" placeholder="How many clients, which sites, best time to talk…" />
             </ActionForm>
           </section>
         )}
 
-        {!pro && (
-          <p className="text-sm text-stone">
-            Pro is $19/mo for the whole team: unlimited widgets and knowledge pages, your own branding without the badge, and Slack alerts. Agency is $189/mo: 15 client workspaces, full white-label with your own domain, up to 5,000 AI conversations/month included (or $15 of AI, whichever comes first), then your own key or a top-up, plus 300 SMS alerts. Cancel anytime from Manage billing.
-          </p>
-        )}
       </div>
     </>
   );

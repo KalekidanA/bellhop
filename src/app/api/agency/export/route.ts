@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const member = await db.membership.findUnique({ where: { userId_workspaceId: { userId: session.userId, workspaceId } }, select: { role: true } });
   if (!member || member.role === "AGENT") return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const ws = await db.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
-  if (!(await agencyContextFor(workspaceId)) || !ws) return NextResponse.json({ error: "Exports are part of the Agency plan." }, { status: 403 });
+  if (!(await agencyContextFor(workspaceId)) || !ws) return NextResponse.json({ error: "Exports are part of the Business and Agency plans." }, { status: 403 });
 
   let csv: string;
   if (kind === "emails") {

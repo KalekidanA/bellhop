@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Bellhop — your website's front desk. $19/mo flat, unlimited seats, unlimited AI answers.";
+export const alt = "Bellhop — your website's front desk. $29/mo flat, unlimited seats, unlimited AI answers.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -18,7 +18,7 @@ export default function OgImage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ fontSize: 84, lineHeight: 1.05 }}>Your website&apos;s front desk.</div>
-          <div style={{ fontSize: 36, color: "#8A8178" }}>$19/mo flat · unlimited seats · unlimited AI answers</div>
+          <div style={{ fontSize: 36, color: "#8A8178" }}>$29/mo flat · unlimited seats · unlimited AI answers</div>
         </div>
         <div style={{ display: "flex", height: 10, width: 160, background: "#D9572B", borderRadius: 5 }} />
       </div>

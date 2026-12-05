@@ -4,14 +4,14 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/ui";
 import { openPortal, startCheckout } from "./actions";
 
-export function UpgradeButton({ plan = "PRO" }: { plan?: "PRO" | "AGENCY" }) {
+export function UpgradeButton({ plan, label, primary = false }: { plan: "PRO" | "BUSINESS" | "AGENCY"; label: string; primary?: boolean }) {
   const [state, action] = useActionState(startCheckout, undefined);
   return (
     <form action={action} className="space-y-3">
       <FormMessage state={state} />
       <input type="hidden" name="plan" value={plan} />
-      <SubmitButton pendingText="Opening checkout…" variant={plan === "AGENCY" ? "ghost" : "primary"}>
-        {plan === "AGENCY" ? "Upgrade to Agency, $189/mo" : "Upgrade to Pro, $19/mo"}
+      <SubmitButton pendingText="One moment…" variant={primary ? "primary" : "ghost"}>
+        {label}
       </SubmitButton>
     </form>
   );

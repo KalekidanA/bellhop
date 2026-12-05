@@ -40,7 +40,7 @@ function CapPicker({ initial }: { initial: number | null }) {
           required
         />
       )}
-      <p className="text-xs text-stone">When the cap is reached, Bellhop stops AI answers and hands chats to your team.</p>
+      <p className="text-xs text-stone">When the cap is reached, AI answers stop and chats go to your team.</p>
     </fieldset>
   );
 }

@@ -7,14 +7,16 @@ import { agencyContextFor } from "./context";
 import { mailIdentity } from "./branding";
 import { pct, previousMonth, topQuestions } from "./report-math";
 
-/** Claims each active Agency client's report for last month once (conditional update), then queues it. */
+/** Claims last month's report once (conditional update) for each Agency client and each Business workspace, then queues it. */
 export async function queueDueReports(now = new Date()) {
   const month = previousMonth(now);
   const clients = await db.workspace.findMany({
     where: {
-      agency: { plan: "AGENCY" },
       createdAt: { lt: month.to },
-      OR: [{ lastReportPeriod: null }, { lastReportPeriod: { not: month.key } }],
+      AND: [
+        { OR: [{ agency: { plan: "AGENCY" } }, { plan: "BUSINESS", agencyId: null }] },
+        { OR: [{ lastReportPeriod: null }, { lastReportPeriod: { not: month.key } }] },
+      ],
     },
     select: { id: true },
     take: 500,
@@ -52,10 +54,10 @@ export async function reportStats(workspaceId: string, from: Date, to: Date) {
   return { conversations, escalated, aiAnswered, aiPct: pct(aiAnswered, conversations), top: topQuestions(firsts.map((f) => f.messages[0]?.content ?? "")) };
 }
 
-/** Job handler: one agency-branded report email per client per month. */
+/** Job handler: one branded report email per client (or Business workspace) per month. */
 export async function sendClientReport({ workspaceId = "", period = "" }: Record<string, string>) {
   const agency = await agencyContextFor(workspaceId);
-  if (!agency?.active || !agency.isClient) return;
+  if (!agency?.active || !(agency.isClient || agency.isBusiness)) return;
   const [y, m] = period.split("-").map(Number);
   if (!y || !m) return;
   const from = new Date(Date.UTC(y, m - 1, 1));
@@ -66,7 +68,10 @@ export async function sendClientReport({ workspaceId = "", period = "" }: Record
   const { from: sender, brand } = await mailIdentity(workspaceId);
 
   // Client admins (not agency staff); if the client has none yet, the agency owner gets it.
-  const agencyUsers = new Set((await db.membership.findMany({ where: { workspaceId: agency.agencyId }, select: { userId: true } })).map((x) => x.userId));
+  // (A Business workspace is its own pool, so its admins get it.)
+  const agencyUsers = new Set(
+    agency.isClient ? (await db.membership.findMany({ where: { workspaceId: agency.agencyId }, select: { userId: true } })).map((x) => x.userId) : [],
+  );
   const admins = await db.membership.findMany({ where: { workspaceId, role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true, user: { select: { email: true } } } });
   let to_ = admins.filter((a) => !agencyUsers.has(a.userId)).map((a) => a.user.email);
   if (!to_.length) to_ = (await db.membership.findMany({ where: { workspaceId: agency.agencyId, role: "OWNER" }, select: { user: { select: { email: true } } } })).map((o) => o.user.email);

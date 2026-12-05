@@ -24,8 +24,11 @@ function Mark({ brand, small }: { brand: Awaited<ReturnType<typeof loadBrand>>; 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { workspace, user } = await getCurrentWorkspace();
   const brand = await loadBrand(workspace.id);
-  // Agency plan: the agency sees "Agency"; its clients see a neutral "Brand & channels".
-  const extra = workspace.plan === "AGENCY" ? { href: "/agency", label: workspace.agencyId ? "Brand & channels" : "Agency" } : null;
+  // Agency: the agency sees "Agency"; its clients and Business workspaces see a neutral "Brand & channels".
+  const extra =
+    workspace.plan === "AGENCY" || workspace.plan === "BUSINESS"
+      ? { href: "/agency", label: workspace.plan === "AGENCY" && !workspace.agencyId ? "Agency" : "Brand & channels" }
+      : null;
   return (
     <div className="min-h-screen md:flex" style={brandStyle(brand)}>
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line px-4 py-6 md:flex">

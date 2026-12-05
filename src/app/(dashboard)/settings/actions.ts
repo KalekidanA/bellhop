@@ -9,6 +9,7 @@ import { createWorkspace } from "@/lib/workspace";
 import { getPlanLimits } from "@/lib/plan";
 import { sealString } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
+import { mailIdentity } from "@/lib/agency/branding";
 import { assertPublicHost } from "@/lib/knowledge/fetch";
 import { sendSlack, sendWebhook, webhookSecretAad } from "@/lib/alerts";
 import { newWebhookSecret } from "@/lib/webhook-signing";
@@ -128,16 +129,17 @@ export async function testAlertChannel(_: AlertFormState, form: FormData): Promi
   const { workspace } = await requireRole("ADMIN");
   const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id } });
   if (!channel) return { error: "Channel not found." };
+  const { brand, from } = await mailIdentity(workspace.id);
   try {
     if (channel.kind === "EMAIL") {
-      await sendEmail({ to: channel.target, subject: `[${workspace.name}] Test alert from Bellhop`, text: "Alerts for this workspace will arrive here." });
+      await sendEmail({ to: channel.target, from, subject: `[${workspace.name}] Test alert from ${brand.name}`, text: "Alerts for this workspace will arrive here." });
     } else if (channel.kind === "WEBHOOK") {
       const id = `evt_test_${Date.now()}`;
       const body = JSON.stringify({ id, type: "ping", created: Math.floor(Date.now() / 1000), data: { workspace: { id: workspace.id, name: workspace.name } } });
       await sendWebhook(channel, body, "ping", id);
     } else {
       if (!getPlanLimits(workspace).slackAlerts) return { error: "Slack alerts are part of Pro." };
-      await sendSlack(channel.target, `Test alert from Bellhop for *${workspace.name}*. You're all set.`);
+      await sendSlack(channel.target, `Test alert from ${brand.name} for *${workspace.name}*. You're all set.`);
     }
   } catch (err) {
     return { error: `Test failed: ${err instanceof Error ? err.message : "unknown error"}` };

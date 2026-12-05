@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 
 export const metadata: Metadata = {
   title: { default: "Bellhop — your website's front desk", template: "%s · Bellhop" },
-  description: "AI + live chat for your website. $19/mo flat, unlimited seats, unlimited AI answers.",
+  description: "AI + live chat for your website. $29/mo flat, unlimited seats, unlimited AI answers.",
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   icons: { icon: "/bell.svg" },
 };

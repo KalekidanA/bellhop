@@ -4,7 +4,7 @@ import { clientActive, getPlanLimits } from "@/lib/plan";
 import { linkEmail, sendEmail } from "@/lib/email";
 import { redactError } from "@/lib/ai/keys";
 import type { ProviderCredential } from "@/lib/ai/provider";
-import { aiCaps, billingPeriod, PLATFORM_LIMITS, smsCap, usageAlertLevel } from "./quota";
+import { aiCaps, billingPeriod, includedQuota, PLATFORM_LIMITS, smsCap, usageAlertLevel, type AiAllowance } from "./quota";
 import { claimAlert, quotaRow } from "./usage";
 
 const agencySelect = {
@@ -20,8 +20,12 @@ const agencySelect = {
 } as const;
 
 export type AgencyContext = {
+  /** The usage pool: the agency workspace (for itself and its clients) or the Business workspace itself. */
   agencyId: string;
-  agency: { id: string; name: string; plan: "FREE" | "PRO" | "AGENCY"; planRenewsAt: Date | null; agencyExtraClients: number; stripeCustomerId: string | null; brandName: string | null; brandLogoUrl: string | null; brandColor: string | null };
+  /** The pool's plan allowance per period (before top-ups). */
+  base: { ai: AiAllowance; sms: number };
+  isBusiness: boolean;
+  agency: { id: string; name: string; plan: "FREE" | "PRO" | "BUSINESS" | "AGENCY"; planRenewsAt: Date | null; agencyExtraClients: number; stripeCustomerId: string | null; brandName: string | null; brandLogoUrl: string | null; brandColor: string | null };
   period: string;
   /** False for a client paused after a downgrade (beyond the plan's client limit). */
   active: boolean;
@@ -35,7 +39,10 @@ export async function olderClients(agencyId: string, client: { id: string; creat
   });
 }
 
-/** The agency a workspace belongs to (itself, if it is the agency), only while that agency is on the Agency plan. */
+/**
+ * The usage pool a workspace draws Bellhop-paid extras from: its agency (or itself, if it is the
+ * agency) while on Agency, or itself while on Business. Null on Free/Pro.
+ */
 export async function agencyContextFor(workspaceId: string, now = new Date()): Promise<AgencyContext | null> {
   const ws = await db.workspace.findUnique({
     where: { id: workspaceId },
@@ -43,10 +50,20 @@ export async function agencyContextFor(workspaceId: string, now = new Date()): P
   });
   if (!ws) return null;
   const agency = ws.agency ?? (ws.agencyId ? null : ws);
-  if (!agency || agency.plan !== "AGENCY") return null;
+  if (!agency || (agency.plan !== "AGENCY" && agency.plan !== "BUSINESS")) return null;
+  const limits = getPlanLimits(agency);
   const isClient = !!ws.agency;
-  const active = !isClient || clientActive(getPlanLimits(agency), agency.agencyExtraClients, await olderClients(agency.id, ws));
-  return { agencyId: agency.id, agency, period: billingPeriod(agency.planRenewsAt, now).key, active, isClient };
+  // A Business workspace never has clients; a leftover agency link from a downgrade pauses them.
+  const active = !isClient || clientActive(limits, agency.agencyExtraClients, await olderClients(agency.id, ws));
+  return {
+    agencyId: agency.id,
+    base: includedQuota(limits),
+    isBusiness: agency.plan === "BUSINESS",
+    agency,
+    period: billingPeriod(agency.planRenewsAt, now).key,
+    active,
+    isClient,
+  };
 }
 
 export const platformAiConfigured = () => !!env().PLATFORM_OPENROUTER_KEY;
@@ -76,15 +93,17 @@ async function emailOwners(agencyId: string, heading: string, body: string) {
   }
 }
 
-/** After a Bellhop AI call: email the agency owner once at 80% of the period's included AI. */
+/** After a Bellhop AI call: email the owner once at 80% of the period's included AI. */
 export async function checkAiUsageAlerts(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
-  const level = usageAlertLevel({ conversations: row.aiConversations, costMicros: row.aiCostMicros }, aiCaps(row.aiTopups));
+  const level = usageAlertLevel({ conversations: row.aiConversations, costMicros: row.aiCostMicros }, aiCaps(row.aiTopups, ctx.base.ai));
   if (level >= 80 && (await claimAlert(ctx.agencyId, ctx.period, "aiAlert80At"))) {
     await emailOwners(
       ctx.agencyId,
       "80% of this month's included AI is used",
-      "Your clients have used 80% of the Bellhop AI included this billing period. At 100%, clients with their own AI key switch to it automatically; the rest hand chats to your team until the period resets or you add a top-up.",
+      ctx.isBusiness
+        ? "You have used 80% of the AI included this billing period. At 100%, your own AI key takes over automatically if you've connected one; otherwise chats go to your team until the period resets or you add a top-up."
+        : "Your clients have used 80% of the AI included this billing period. At 100%, clients with their own AI key switch to it automatically; the rest hand chats to your team until the period resets or you add a top-up.",
     );
   }
 }
@@ -95,16 +114,16 @@ export async function onAiCapReached(ctx: AgencyContext) {
   await emailOwners(
     ctx.agencyId,
     "This month's included AI is used up",
-    "Bellhop AI has reached this period's limit. Clients with their own AI key now use it; other chats go to your team (Needs human). Add an AI top-up (+5,000 conversations / +$15 of AI for $25) on the billing page, or wait for your billing date.",
+    `The included AI has reached this period's limit. ${ctx.isBusiness ? "If you've connected your own AI key it now answers; otherwise chats" : "Clients with their own AI key now use it; other chats"} go to your team (Needs human). Add an AI top-up (+5,000 conversations / +$15 of AI for $25) on the billing page, or wait for your billing date.`,
   );
 }
 
-export async function onSmsCapReached(ctx: { agencyId: string; period: string }) {
+export async function onSmsCapReached(ctx: { agencyId: string; period: string; base: { sms: number } }) {
   if (!(await claimAlert(ctx.agencyId, ctx.period, "smsAlert100At"))) return;
   await emailOwners(
     ctx.agencyId,
-    "This month's 300 texts are used",
-    "SMS escalation alerts are paused until your billing date; alerts still arrive by email. Add +300 texts for $10 on the billing page.",
+    "This month's texts are used",
+    `Your ${ctx.base.sms} included texts (plus any top-ups) are used, so SMS escalation alerts are paused until your billing date; alerts still arrive by email. Add +300 texts for $10 on the billing page.`,
   );
 }
 
@@ -112,7 +131,7 @@ export async function usageSummary(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
   return {
     period: billingPeriod(ctx.agency.planRenewsAt, new Date()),
-    ai: { conversations: row.aiConversations, costMicros: row.aiCostMicros, caps: aiCaps(row.aiTopups), topups: row.aiTopups },
-    sms: { used: row.smsUsed, cap: smsCap(row.smsTopups), topups: row.smsTopups },
+    ai: { conversations: row.aiConversations, costMicros: row.aiCostMicros, caps: aiCaps(row.aiTopups, ctx.base.ai), topups: row.aiTopups },
+    sms: { used: row.smsUsed, cap: smsCap(row.smsTopups, ctx.base.sms), topups: row.smsTopups },
   };
 }

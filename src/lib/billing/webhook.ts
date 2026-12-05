@@ -4,13 +4,25 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { billingPeriod } from "@/lib/agency/quota";
 import { applyTopup } from "@/lib/agency/usage";
-import { checkoutLink, subscriptionState, topupFromCheckout, type PriceIds, type StripeEvent } from "./stripe-events";
+import { checkoutLink, foundingAfter, subscriptionState, topupFromCheckout, type PriceIds, type StripeEvent } from "./stripe-events";
+import { confirmFoundingSlot, foundingLimit, releaseSlot } from "./founding";
 
 export const priceIds = (): PriceIds => ({
   pro: env().STRIPE_PRICE_PRO,
+  business: env().STRIPE_PRICE_BUSINESS,
   agency: env().STRIPE_PRICE_AGENCY,
+  proFounding: env().STRIPE_PRICE_PRO_FOUNDING,
+  businessFounding: env().STRIPE_PRICE_BUSINESS_FOUNDING,
+  agencyFounding: env().STRIPE_PRICE_AGENCY_FOUNDING,
   extraClient: env().STRIPE_PRICE_AGENCY_EXTRA_CLIENT,
 });
+
+/** Confirms the workspace's founding place in the webhook's transaction; false if none could be had. */
+async function confirmFounding(tx: Tx, workspaceId: string) {
+  const ok = await confirmFoundingSlot(workspaceId, { limit: foundingLimit(), tx });
+  if (!ok) console.warn(`[founding] ${workspaceId} paid a founding price but no place was free; not marked founding.`);
+  return ok;
+}
 
 type Tx = Prisma.TransactionClient;
 export type WebhookResult = "processed" | "duplicate" | "ignored";
@@ -31,16 +43,26 @@ async function onCheckoutCompleted(tx: Tx, event: StripeEvent, eventAt: Date) {
   const ws = await tx.workspace.findUnique({ where: { id: link.workspaceId }, select: { id: true, stripeEventAt: true } });
   if (!ws) return null;
   const activate = link.paid && isNewer(eventAt, ws.stripeEventAt);
+  const founding = activate && link.founding ? await confirmFounding(tx, ws.id) : undefined;
   await tx.workspace.update({
     where: { id: ws.id },
     data: {
       stripeCustomerId: link.customerId,
       stripeSubscriptionId: link.subscriptionId,
-      ...(activate ? { plan: link.plan, subscriptionStatus: "active", cancelAtPeriodEnd: false, stripeEventAt: eventAt } : {}),
+      ...(activate ? { plan: link.plan, subscriptionStatus: "active", cancelAtPeriodEnd: false, stripeEventAt: eventAt, founding: !!founding } : {}),
     },
   });
   if (activate) await tx.workspace.updateMany({ where: { agencyId: ws.id }, data: { plan: link.plan } });
   return ws.id;
+}
+
+/** An abandoned founding checkout gives its reserved place back straight away (otherwise it lapses after 30 min). */
+async function onCheckoutExpired(tx: Tx, event: StripeEvent) {
+  const session = event.data.object;
+  const meta = (session.metadata as Record<string, unknown> | undefined) ?? {};
+  const workspaceId = typeof session.client_reference_id === "string" ? session.client_reference_id : null;
+  if (session.mode !== "subscription" || meta.founding !== "1" || !workspaceId) return null;
+  return (await releaseSlot(workspaceId, { tx })) ? workspaceId : null;
 }
 
 async function onSubscription(tx: Tx, event: StripeEvent, eventAt: Date) {
@@ -55,10 +77,13 @@ async function onSubscription(tx: Tx, event: StripeEvent, eventAt: Date) {
   // An old subscription ending must not downgrade a workspace that has since subscribed again.
   if (ws.stripeSubscriptionId && ws.stripeSubscriptionId !== s.subscriptionId && s.plan === "FREE") return null;
   if (!isNewer(eventAt, ws.stripeEventAt)) return null;
+  // Founding status follows the price: kept across plan switches (founding → founding price), lost on cancel.
+  const founding = foundingAfter(s, s.founding && (await confirmFounding(tx, ws.id)));
   await tx.workspace.update({
     where: { id: ws.id },
     data: {
       plan: s.plan,
+      founding,
       subscriptionStatus: s.status,
       planRenewsAt: s.renewsAt,
       cancelAtPeriodEnd: s.cancelAtPeriodEnd,
@@ -85,6 +110,7 @@ export async function handleStripeEvent(event: StripeEvent): Promise<WebhookResu
       await tx.stripeEvent.create({ data: { id: event.id, type: event.type } });
       let workspaceId: string | null = null;
       if (event.type === "checkout.session.completed") workspaceId = await onCheckoutCompleted(tx, event, eventAt);
+      else if (event.type === "checkout.session.expired") workspaceId = await onCheckoutExpired(tx, event);
       else if (event.type.startsWith("customer.subscription.")) workspaceId = await onSubscription(tx, event, eventAt);
       if (!workspaceId) return "ignored";
       await tx.stripeEvent.update({ where: { id: event.id }, data: { workspaceId } });

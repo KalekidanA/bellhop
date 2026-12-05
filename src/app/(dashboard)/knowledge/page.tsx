@@ -71,7 +71,7 @@ export default async function KnowledgePage() {
         )}
 
         {sources.length === 0 ? (
-          <EmptyState title="Nothing indexed yet" body="Paste your website URL or upload docs and Bellhop will learn from them." />
+          <EmptyState title="Nothing indexed yet" body="Paste your website URL or upload docs and your assistant will learn from them." />
         ) : (
           <section className="rounded-xl border border-line bg-card">
             <h2 className="border-b border-line px-5 py-3 text-lg">Sources ({sources.length})</h2>

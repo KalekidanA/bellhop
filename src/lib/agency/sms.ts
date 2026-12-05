@@ -14,8 +14,8 @@ const MAX_ATTEMPTS = 5;
 const codeHash = (userId: string, phone: string, code: string) => hmacToken(env().SESSION_SECRET, `phone:${userId}:${phone}:${code}`);
 
 /** Counts one text against the pool, sends it, and gives it back if Twilio refused it. */
-async function meteredSend(o: { agencyId: string; period: string; workspaceId: string; refId: string; to: string; body: string }) {
-  const r = await reserveSms(o);
+async function meteredSend(o: { agencyId: string; period: string; base: { sms: number }; workspaceId: string; refId: string; to: string; body: string }) {
+  const r = await reserveSms({ ...o, base: o.base.sms });
   if (r === "exhausted") {
     await onSmsCapReached(o);
     return "exhausted" as const;
@@ -32,7 +32,7 @@ async function meteredSend(o: { agencyId: string; period: string; workspaceId: s
 /** Texts a 6-digit code (uses one text from the agency's pool). */
 export async function startPhoneVerification(userId: string, workspaceId: string, phone: string) {
   const agency = await agencyContextFor(workspaceId);
-  if (!agency?.active) return { error: "Text alerts are part of the Agency plan." };
+  if (!agency?.active) return { error: "Text alerts are part of the Business and Agency plans." };
   if (namedLimiter("sms:verify", [3, 1 / 1200]).take(userId)) return { error: "Too many codes. Try again in a few minutes." };
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.user.update({
@@ -41,8 +41,8 @@ export async function startPhoneVerification(userId: string, workspaceId: string
   });
   const brand = await loadBrand(workspaceId);
   try {
-    const r = await meteredSend({ agencyId: agency.agencyId, period: agency.period, workspaceId, refId: `verify:${userId}:${Date.now()}`, to: phone, body: `${brand.name} code: ${code}. It expires in 10 minutes.` });
-    if (r === "exhausted") return { error: "This month's texts are used up. Ask your agency owner for a top-up." };
+    const r = await meteredSend({ agencyId: agency.agencyId, period: agency.period, base: agency.base, workspaceId, refId: `verify:${userId}:${Date.now()}`, to: phone, body: `${brand.name} code: ${code}. It expires in 10 minutes.` });
+    if (r === "exhausted") return { error: agency.isBusiness ? "This month's texts are used up. Add a top-up on the billing page." : "This month's texts are used up. Ask your agency owner for a top-up." };
   } catch {
     return { error: "We couldn't text that number. Check it and try again." };
   }
@@ -72,7 +72,7 @@ export async function deliverSms({ conversationId = "", userId = "", eventId = "
   const agency = await agencyContextFor(convo.workspaceId);
   if (!agency?.active) return;
   try {
-    await meteredSend({ agencyId: agency.agencyId, period: agency.period, workspaceId: convo.workspaceId, refId: `${eventId}:${userId}`, to: user.phone, body: text });
+    await meteredSend({ agencyId: agency.agencyId, period: agency.period, base: agency.base, workspaceId: convo.workspaceId, refId: `${eventId}:${userId}`, to: user.phone, body: text });
   } catch (e) {
     if (e instanceof SmsRejected) return; // Bad number etc.: not retried, not counted.
     throw e;

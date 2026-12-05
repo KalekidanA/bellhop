@@ -6,6 +6,7 @@ import { appUrl } from "@/lib/env";
 import { canAddWidget, getPlanLimits, widgetActive } from "@/lib/plan";
 import { badgeShown } from "@/lib/widget-config";
 import { AddWidget, WidgetEditor } from "./widget-editor";
+import { loadBrand } from "@/lib/agency/branding";
 
 export const metadata: Metadata = { title: "Widget" };
 
@@ -14,6 +15,7 @@ export default async function WidgetPage() {
   const widgets = await db.widget.findMany({ where: { workspaceId: workspace.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   const limits = getPlanLimits(workspace);
   const canRemoveBadge = limits.removeBadge;
+  const brand = await loadBrand(workspace.id);
   const manager = canManage(membership.role);
   return (
     <>
@@ -30,6 +32,7 @@ export default async function WidgetPage() {
             canDelete={manager && widgets.length > 1}
             paused={!widgetActive(limits, i)}
             canRemoveBadge={canRemoveBadge}
+            brand={{ name: brand.name, whiteLabel: brand.whiteLabel }}
             widget={{
               id: w.id,
               publicKey: w.publicKey,

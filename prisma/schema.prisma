@@ -10,6 +10,7 @@ datasource db {
 enum Plan {
   FREE
   PRO
+  BUSINESS
   AGENCY
 }
 
@@ -150,6 +151,8 @@ model Workspace {
   inboundToken         String?           @unique
   /// "YYYY-MM" of the last monthly client report sent.
   lastReportPeriod     String?
+  /// Founding member: pays the founding price while this subscription stays active (lost on cancel).
+  founding             Boolean           @default(false)
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
   agency               Workspace?        @relation("AgencyClients", fields: [agencyId], references: [id], onDelete: SetNull)
@@ -464,4 +467,29 @@ model SendingDomain {
   verifiedAt  DateTime?
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+enum FoundingStatus {
+  RESERVED
+  CONFIRMED
+}
+
+/// Founding-member places taken (reserved + confirmed) per pool. Moved only by conditional UPDATEs.
+model FoundingCounter {
+  id    String @id
+  taken Int    @default(0)
+}
+
+/// One per workspace, ever: a reservation while checkout is open, confirmed by the Stripe webhook.
+model FoundingSlot {
+  id          String         @id @default(cuid())
+  pool        String         @default("founding")
+  workspaceId String
+  status      FoundingStatus @default(RESERVED)
+  expiresAt   DateTime?
+  confirmedAt DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([pool, workspaceId])
+  @@index([pool, status, expiresAt])
 }
