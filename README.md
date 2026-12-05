@@ -33,6 +33,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **Onboarding (Phase 13):** `npx tsx scripts/phase13-e2e.ts` against the dev server (plan helper without JS, `?plan=` → welcome profile → checklist, AI key flow, Billing AI credits; with `OSTEL_FAKE_AI_URL` also the automatic test answer). Signup is rate-limited to 5 per IP, so restart dev between runs.
 - **Beginner wins (Phase 15):** with `PLATFORM_OPENROUTER_KEY` set (any string) and the fake AI, run `npx tsx scripts/phase15-e2e.ts` (serves a test site on :4050; landing demo → signup keeps the site → starter + quick questions → unanswered questions + Add the answer → weekly summary + opt-out). Restart dev first (signup rate limit).
 - **Expert tools (Phase 16):** with the fake AI, run `npx tsx scripts/phase16-e2e.ts` (webhook receiver on :4060; REST API auth/scopes/rate limit, reply/resolve/reopen, knowledge, usage, signed event webhooks + a scheduled retry, chosen model reaching the provider, saved replies via "/", inbox shortcuts, Developers page, `/docs/api`).
+- **Phone inbox + languages (Phase 17):** export the `VAPID_*` vars (`eval "$(node scripts/vapid-keys.mjs | sed 's/^/export /')"`), run dev with the fake AI and `ALLOW_PRIVATE_CRAWL=1`, then `npx tsx scripts/phase17-e2e.ts` (manifest/service worker/offline page, Spanish visitor → Spanish prompt + note, push fan-out on escalation, inbox Auto-translate + translated reply). Real push needs HTTPS (or localhost) and a real browser.
 - **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
@@ -54,6 +55,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `EMAIL_FROM` | yes | Sender, e.g. `Ostel <hello@ostel.thalorlabs.app>` (domain must be verified in Resend). |
 | `DEMO_WIDGET_KEY` | no | Public key of the widget shown live on the landing page. Unset in production = no demo. |
 | `DEMO_DAILY_BUDGET_USD` | no | Landing "Try it on your website" demo: global AI spend cap per UTC day, in USD (default `1.00`). The demo uses `PLATFORM_OPENROUTER_KEY` and is hidden without it. Limits: 1 demo per IP per day, 5 questions, 500 output tokens per answer. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for phone push | Web Push for the installable phone inbox. Generate the pair once with `node scripts/vapid-keys.mjs`; subject is `mailto:you@yourdomain` or an https URL. Keep the same keys forever (changing them drops every device's subscription). Unset = the Settings toggle says push isn't set up. |
 | `OSTEL_WORKER` | no | Background jobs run inside the web server; set `off` on extra replicas. |
 | `TRUSTED_IP_HEADER` | no | Header holding the real client IP, for rate limits. Default: `x-real-ip`, else the last `x-forwarded-for` hop (right for Railway, Render and Vercel). Behind Cloudflare's proxy set `cf-connecting-ip`. |
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
@@ -121,6 +123,11 @@ Works, with caveats: SSE streams are capped by the function duration limit (clie
 <script src="https://ostel.thalorlabs.app/widget.js" data-key="pk_…" async></script>
 ```
 The Widget page shows the snippet with your key. An empty "Allowed sites" list lets any site use the key; listing sites locks it to them.
+
+The widget's buttons and messages follow the visitor's browser language (English, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Chinese, Japanese, Arabic). Force one with `data-lang="es"`. The AI answers in the language the visitor writes in.
+
+## Phone inbox (PWA)
+On a phone, open the dashboard and use Settings → Phone inbox → "Add to home screen" (Android/Chrome shows an install button; on iPhone use Safari's Share → Add to Home Screen, iOS 16.4+). Then turn on notifications for that device. Pushes go out when a chat needs a human, and when a visitor writes in a chat the team is handling (only to the assignee if it's assigned). On an Agency/Business custom domain the installed app carries the brand's name and logo.
 
 ## Public API and event webhooks
 

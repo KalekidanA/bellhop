@@ -25,7 +25,9 @@ createServer(async (req, res) => {
   lastRequest = { ...parsed, authorization: req.headers.authorization?.slice(0, 12) };
   const { messages, model } = parsed;
   const last = messages.at(-1)?.content ?? "";
-  const text = replyFor(last);
+  // Translation requests: echo each <t> item prefixed with the target language.
+  const to = /^You translate .* into (\w+)\./.exec(messages[0]?.content ?? "")?.[1];
+  const text = to ? last.replace(/(<t id="\d+">)/g, `$1(${to}) `) : replyFor(last);
   const delay = last.toLowerCase().includes("slow") ? 400 : 15;
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   // Small, uneven chunks so the confidence tag is split across events.

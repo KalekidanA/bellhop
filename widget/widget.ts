@@ -3,6 +3,7 @@
 import type { ConversationEvent, PublicMessage } from "../src/lib/realtime/events";
 import type { PublicWidgetConfig } from "../src/lib/widget-config";
 import { css } from "./styles";
+import { strings } from "./i18n";
 
 type Status = "AI_HANDLING" | "NEEDS_HUMAN" | "HUMAN_HANDLING" | "RESOLVED";
 type Saved = { c?: string; t?: number; e?: string; o?: boolean };
@@ -49,6 +50,7 @@ function boot(script: HTMLScriptElement) {
   owner.ostel = "1";
 
   const api = `${new URL(script.src, location.href).origin}/api/public/widget/${encodeURIComponent(key)}`;
+  const t = strings(script.dataset.lang, ...(navigator.languages ?? []), navigator.language);
 
   let visitorId = store.get("ostel:vid") ?? "";
   if (!ID_RE.test(visitorId)) {
@@ -79,23 +81,23 @@ function boot(script: HTMLScriptElement) {
   const root = host.attachShadow({ mode: "open" });
   const avatar = h("span", { className: "av" });
   const title = h("b");
-  const minimize = h("button", { type: "button", "aria-label": "Minimize chat", textContent: "×" });
+  const minimize = h("button", { type: "button", "aria-label": t.minimize, textContent: "×" });
   const list = h("div", { className: "m", role: "log", "aria-live": "polite" });
   const greeting = h("div", { className: "b a" });
   const quick = h("div", { className: "q" });
   const typing = h("div", { className: "t", hidden: true });
-  const human = h("button", { type: "button", className: "h", textContent: "Talk to a human" });
-  const offline = h("label", { className: "off", hidden: true }, "Nobody's around right now. Leave your email and we'll reply there.");
-  const email = h("input", { type: "email", placeholder: "you@example.com", autocomplete: "email", "aria-label": "Your email" });
-  const text = h("textarea", { rows: 1, placeholder: "Write a message…", "aria-label": "Message", maxLength: 4000 });
-  const sendBtn = h("button", { type: "submit", className: "send", textContent: "Send" });
+  const human = h("button", { type: "button", className: "h", textContent: t.human });
+  const offline = h("label", { className: "off", hidden: true }, t.offline);
+  const email = h("input", { type: "email", placeholder: "you@example.com", autocomplete: "email", "aria-label": t.emailLabel });
+  const text = h("textarea", { rows: 1, placeholder: t.placeholder, "aria-label": t.messageLabel, maxLength: 4000 });
+  const sendBtn = h("button", { type: "submit", className: "send", textContent: t.send });
   const err = h("div", { className: "err", role: "alert", hidden: true });
   const form = h("form", {}, offline, email, h("div", { className: "row" }, text, sendBtn), err);
   const badge = h("a", { target: "_blank", rel: "noopener" });
   const footer = h("div", { className: "f" }, badge);
-  const panel = h("div", { className: "p", role: "dialog", hidden: true }, h("header", {}, avatar, title, minimize), list, typing, human, form, footer);
+  const panel = h("div", { className: "p", role: "dialog", hidden: true, lang: t.lang, dir: t.rtl ? "rtl" : "ltr" }, h("header", {}, avatar, title, minimize), list, typing, human, form, footer);
   const dot = h("span", { className: "dot", hidden: true });
-  const launcher = h("button", { type: "button", className: "l", "aria-label": "Open chat", "aria-expanded": "false" }, dot);
+  const launcher = h("button", { type: "button", className: "l", "aria-label": t.open, "aria-expanded": "false" }, dot);
   launcher.insertAdjacentHTML(
     "afterbegin",
     '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 18h16M6 18a6 6 0 0 1 12 0M12 9V7M10.5 6.5h3"/></svg>',
@@ -222,7 +224,7 @@ function boot(script: HTMLScriptElement) {
         drafts.delete(e.draftId);
         break;
       case "typing":
-        typing.textContent = `${e.name || "Someone"} is typing…`;
+        typing.textContent = t.typing.replace("%s", e.name || t.someone);
         typing.hidden = false;
         clearTimeout(typingTimer);
         typingTimer = window.setTimeout(() => (typing.hidden = true), 4000);
@@ -274,10 +276,11 @@ function boot(script: HTMLScriptElement) {
           visitorEmail: email.hidden ? undefined : email.value.trim(),
           pageUrl: location.href,
           referrer: document.referrer,
+          lang: script.dataset.lang || navigator.language,
         }),
       });
       if (!res.ok) {
-        showError(res.status === 429 ? "You're sending messages too quickly. Try again in a moment." : "Message not sent. Please try again.");
+        showError(res.status === 429 ? t.tooFast : t.notSent);
         return false;
       }
       const data = (await res.json()) as { conversationId: string; message: PublicMessage };
@@ -289,7 +292,7 @@ function boot(script: HTMLScriptElement) {
       connect();
       return true;
     } catch {
-      showError("Can't reach the chat right now. Please try again.");
+      showError(t.unreachable);
       return false;
     } finally {
       sendBtn.disabled = human.disabled = false;
@@ -299,7 +302,7 @@ function boot(script: HTMLScriptElement) {
   function setOpen(open: boolean) {
     panel.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
-    launcher.setAttribute("aria-label", open ? "Close chat" : "Open chat");
+    launcher.setAttribute("aria-label", open ? t.close : t.open);
     saved.o = open;
     if (!preview) save();
     if (open) {
@@ -313,7 +316,7 @@ function boot(script: HTMLScriptElement) {
   launcher.onclick = () => setOpen(!!panel.hidden);
   minimize.onclick = () => setOpen(false);
   wrap.onkeydown = (e) => e.key === "Escape" && !target && setOpen(false);
-  human.onclick = () => void send("I'd like to talk to a human, please.", true);
+  human.onclick = () => void send(t.humanMessage, true);
   form.onsubmit = async (e) => {
     e.preventDefault();
     const content = text.value.trim();

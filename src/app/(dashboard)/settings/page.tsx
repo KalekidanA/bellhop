@@ -7,6 +7,8 @@ import { AlertChannels, NotificationSettings } from "./alerts";
 import { SavedReplies } from "./saved-replies";
 import { db } from "@/lib/db";
 import { getPlanLimits } from "@/lib/plan";
+import { PhoneApp } from "@/components/pwa";
+import { vapidConfig } from "@/lib/push/push";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -27,6 +29,11 @@ export default async function SettingsPage() {
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-4 text-lg">Workspace</h2>
           <WorkspaceForm name={workspace.name} disabled={!canManage(membership.role)} />
+        </section>
+        <section id="phone" className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
+          <h2 className="mb-1 text-lg">Phone inbox</h2>
+          <p className="mb-4 text-sm text-stone">Answer chats from your phone like an app, with notifications. No app store needed.</p>
+          <PhoneApp vapidPublicKey={vapidConfig()?.publicKey ?? null} />
         </section>
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-4 text-lg">Notifications</h2>

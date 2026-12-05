@@ -11,6 +11,7 @@ import { SIGNATURE_HEADER, signWebhook } from "@/lib/webhook-signing";
 import type { AlertChannel } from "@/generated/prisma/client";
 import { loadBrand, mailIdentity } from "@/lib/agency/branding";
 import type { EscalationReason } from "@/lib/answer/rules";
+import { notifyPush } from "@/lib/push/push";
 
 export type AlertReason = EscalationReason | "offline";
 type AlertEvent = "escalation" | "low_confidence" | "offline_message";
@@ -91,6 +92,9 @@ export async function sendEscalationAlerts({ conversationId = "", reason }: Reco
   const base = { conversationId, reason: why, eventId };
   for (const email of emails) await enqueueJob("deliver_alert", { ...base, email }, { dedupe: false });
   for (const c of channels) if (c.kind !== "EMAIL") await enqueueJob("deliver_alert", { ...base, channelId: c.id }, { dedupe: false });
+
+  // Phone inbox (PWA): push to the team's devices. Offline alerts are visitor messages, which push on their own.
+  if (event !== "offline_message") await notifyPush(conversationId, "needs_human");
 
   // Agency: text members who verified a phone and opted in (escalations only; metered, hard-capped).
   if (event !== "offline_message" && getPlanLimits(workspace).smsPerMonth > 0) {

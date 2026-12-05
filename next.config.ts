@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   // widget.js has a fixed URL on customer sites: short cache so updates roll out quickly.
   headers: async () => [
     { source: "/widget.js", headers: [{ key: "Cache-Control", value: "public, max-age=300, stale-while-revalidate=86400" }] },
+    // The service worker must update promptly; browsers re-check it, but never let a CDN pin an old one.
+    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     {
       source: "/:path*",
       headers: [

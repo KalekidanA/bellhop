@@ -63,3 +63,12 @@ describe("buildMessages", () => {
     expect(buildMessages(h, 4).map((m) => m.content)).toEqual(["26", "27", "28", "29"]);
   });
 });
+
+describe("buildSystemPrompt language", () => {
+  it("asks for the visitor's language, naming the detected one", () => {
+    const p = buildSystemPrompt({ botName: "Ava", chunks: [], language: "es" });
+    expect(p).toMatch(/language of the visitor's latest message \(most likely Spanish\)/);
+    expect(p).toMatch(/keep the \[n\] citations/);
+    expect(buildSystemPrompt({ botName: "Ava", chunks: [] })).not.toMatch(/most likely/);
+  });
+});

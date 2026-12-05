@@ -15,6 +15,10 @@ import { publishConversationSummary } from "@/lib/inbox";
 import { publish } from "@/lib/realtime/bus";
 import { messageSelect, toPublicMessage } from "@/lib/messages";
 import { emitConversationEvent, emitMessageEvent } from "@/lib/api/events";
+import { notifyPush } from "@/lib/push/push";
+import { detectLanguage, resolveVisitorLanguage } from "@/lib/i18n/detect";
+import { normalizeLang } from "@/lib/i18n/languages";
+import { systemNote, type NoteKey } from "@/lib/i18n/notes";
 
 export { toPublicMessage };
 import type { Prisma } from "@/generated/prisma/client";
@@ -22,9 +26,6 @@ import { buildMessages, buildSystemPrompt } from "./prompt";
 import { aiMayAnswer, isHumanRequest, type EscalationReason } from "./rules";
 import { consumeAnswer } from "./stream";
 
-const HANDOFF_NOTE = "I've asked someone from the team to join. They'll reply right here.";
-const QUOTA_NOTE = "Let me connect you with the team. Someone will reply right here soon.";
-const FALLBACK_NOTE = "Sorry, I can't answer that right now. I've passed your message to the team and someone will reply here soon.";
 const ANSWER_TIMEOUT_MS = 90_000;
 
 export async function listPublicMessages(conversationId: string, afterId?: string | null) {
@@ -52,16 +53,16 @@ async function addMessage(conversationId: string, data: Omit<Prisma.MessageUnche
 }
 
 /** Moves an AI-owned conversation to NEEDS_HUMAN once; alerts fire only on that transition. */
-export async function escalate(conversationId: string, reason: EscalationReason, note = HANDOFF_NOTE) {
+export async function escalate(conversationId: string, reason: EscalationReason, note: NoteKey = "handoff") {
   const { count } = await db.conversation.updateMany({
     where: { id: conversationId, status: { in: ["AI_HANDLING", "RESOLVED"] } },
     data: { status: "NEEDS_HUMAN", escalationReason: reason, unreadForTeam: true },
   });
   if (!count) return false;
   void publish(conversationId, { type: "status", status: "NEEDS_HUMAN" });
-  await addMessage(conversationId, { sender: "SYSTEM", content: note });
+  const convo = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true, visitorLanguage: true } });
+  await addMessage(conversationId, { sender: "SYSTEM", content: systemNote(note, convo?.visitorLanguage) });
   await notifyEscalation({ id: conversationId }, reason);
-  const convo = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true } });
   if (convo) await emitConversationEvent(convo.workspaceId, conversationId, "conversation.needs_human");
   return true;
 }
@@ -80,6 +81,8 @@ export type VisitorInput = {
   channel?: "WIDGET" | "EMAIL";
   emailSubject?: string | null;
   emailMessageId?: string | null;
+  /** Browser language (navigator.language), a hint for the visitor's language. */
+  browserLanguage?: string | null;
 };
 
 /** Saves a visitor message. Returns whether the AI should now answer (call generateReply after responding). */
@@ -87,7 +90,11 @@ export async function postVisitorMessage(widget: { id: string | null; workspaceI
   const existing = input.conversationId
     ? await db.conversation.findFirst({ where: { id: input.conversationId, workspaceId: widget.workspaceId, visitorId: input.visitorId } })
     : null;
+  const browserLanguage = normalizeLang(input.browserLanguage);
+  const visitorLanguage = resolveVisitorLanguage({ text: input.content, browser: browserLanguage ?? existing?.browserLanguage, previous: existing?.visitorLanguage });
   const visitor = {
+    ...(visitorLanguage && { visitorLanguage }),
+    ...(browserLanguage && { browserLanguage }),
     ...(input.visitorName && { visitorName: input.visitorName }),
     ...(input.visitorEmail && { visitorEmail: input.visitorEmail }),
     ...(input.emailMessageId && { emailMessageId: input.emailMessageId }),
@@ -120,13 +127,16 @@ export async function postVisitorMessage(widget: { id: string | null; workspaceI
   if (existing?.status === "RESOLVED") void publish(conversation.id, { type: "status", status: "AI_HANDLING" });
   if (!existing) await emitConversationEvent(widget.workspaceId, conversation.id, "conversation.created");
 
-  const message = await addMessage(conversation.id, { sender: "VISITOR", content: input.content });
+  const message = await addMessage(conversation.id, { sender: "VISITOR", content: input.content, language: detectLanguage(input.content) });
 
   if (input.requestHuman || isHumanRequest(input.content)) {
     await escalate(conversation.id, "visitor_request");
     return { conversationId: conversation.id, message, aiWillAnswer: false };
   }
-  if (!aiMayAnswer(conversation.status)) await notifyOfflineIfNobodyHere(conversation.id);
+  if (!aiMayAnswer(conversation.status)) {
+    await notifyOfflineIfNobodyHere(conversation.id);
+    await notifyPush(conversation.id, "message");
+  }
   return { conversationId: conversation.id, message, aiWillAnswer: aiMayAnswer(conversation.status) };
 }
 
@@ -174,7 +184,7 @@ async function answer(conversationId: string) {
     }
   }
   const route = chooseAiRoute({ ...routeInput, hasOwnKey, quota, burst });
-  if (route === "ai_quota" || route === "ai_burst") return void (await escalate(conversationId, route, QUOTA_NOTE));
+  if (route === "ai_quota" || route === "ai_burst") return void (await escalate(conversationId, route, "quota"));
   const platform = route === "platform" && !!reservation && !!agency;
   const settle = async (actualMicros: number | null) => {
     if (!platform) return;
@@ -187,14 +197,14 @@ async function answer(conversationId: string) {
     cred = platform ? platformCredential() : await loadProviderCredential(convo.workspaceId);
   } catch (err) {
     await settle(0);
-    if (err instanceof AiUnavailableError) return void (await escalate(conversationId, err.reason, FALLBACK_NOTE));
+    if (err instanceof AiUnavailableError) return void (await escalate(conversationId, err.reason, "fallback"));
     throw err;
   }
 
   // Ostel AI: always top-6 retrieval, ~4k input tokens, 500 output tokens.
   const { chunks: found } = await retrieve(convo.workspaceId, question, { searchOnly: platform });
   const botName = convo.widget?.botName ?? "Assistant";
-  const systemFor = (c: typeof found) => buildSystemPrompt({ botName, chunks: c, widgetPrompt: convo.widget?.systemPrompt });
+  const systemFor = (c: typeof found) => buildSystemPrompt({ botName, chunks: c, widgetPrompt: convo.widget?.systemPrompt, language: convo.visitorLanguage });
   const fitted = platform
     ? trimForPlatform({ system: systemFor, chunks: found, messages: buildMessages(history) })
     : { system: systemFor(found), chunks: found, messages: buildMessages(history) };
@@ -217,7 +227,7 @@ async function answer(conversationId: string) {
     // An HTTP error status before streaming means nothing was generated (no charge); otherwise keep the reservation.
     await settle(err instanceof AiProviderError && err.status ? 0 : null);
     if (!platform) await recordAiError(convo.workspaceId, err);
-    await escalate(conversationId, "ai_error", FALLBACK_NOTE);
+    await escalate(conversationId, "ai_error", "fallback");
     return;
   }
   await settle(result.costUsd != null ? Math.ceil(Math.round(result.costUsd * 1e9) / 1000) : null);
@@ -228,7 +238,7 @@ async function answer(conversationId: string) {
 
   if (!result.text) {
     publish(conversationId, { type: "draft_discarded", draftId });
-    await escalate(conversationId, result.escalation ?? "ai_error", FALLBACK_NOTE);
+    await escalate(conversationId, result.escalation ?? "ai_error", "fallback");
     return;
   }
 

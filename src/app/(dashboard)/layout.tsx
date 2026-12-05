@@ -6,6 +6,7 @@ import { PLAN_LABEL } from "@/lib/plan";
 import { MobileNav, SideNav } from "@/components/nav";
 import { RealtimeProvider } from "@/components/realtime";
 import { Toaster } from "@/components/toast";
+import { PwaRegister } from "@/components/pwa";
 import { getCurrentWorkspace } from "@/lib/auth";
 import { unansweredCount } from "@/lib/unanswered";
 import { logout } from "../(auth)/actions";
@@ -13,7 +14,13 @@ import { logout } from "../(auth)/actions";
 export async function generateMetadata(): Promise<Metadata> {
   const { workspace } = await getCurrentWorkspace();
   const brand = await loadBrand(workspace.id);
-  return brand.whiteLabel ? { title: { default: brand.name, template: `%s · ${brand.name}` } } : {};
+  return brand.whiteLabel
+    ? {
+        title: { default: brand.name, template: `%s · ${brand.name}` },
+        appleWebApp: { capable: true, title: brand.name, statusBarStyle: "default" },
+        icons: { icon: brand.logoUrl ?? "/icons/inbox-192.png", apple: "/icons/inbox-192.png" },
+      }
+    : {};
 }
 
 function Mark({ brand, small }: { brand: Awaited<ReturnType<typeof loadBrand>>; small?: boolean }) {
@@ -61,6 +68,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <RealtimeProvider>{children}</RealtimeProvider>
       </main>
       <Toaster />
+      <PwaRegister />
     </div>
   );
 }

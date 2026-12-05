@@ -1,0 +1,25 @@
+// Widget UI strings for the top languages. One "|"-separated line per language keeps the bundle small.
+// Order: human, offline, emailLabel, placeholder, messageLabel, send, minimize, open, close, tooFast, notSent, unreachable, typing (%s), someone, humanMessage
+const L: Record<string, string> = {
+  en: "Talk to a human|Nobody's around right now. Leave your email and we'll reply there.|Your email|Write a message…|Message|Send|Minimize chat|Open chat|Close chat|You're sending messages too quickly. Try again in a moment.|Message not sent. Please try again.|Can't reach the chat right now. Please try again.|%s is typing…|Someone|I'd like to talk to a human, please.",
+  es: "Hablar con una persona|Ahora no hay nadie disponible. Déjanos tu email y te responderemos allí.|Tu email|Escribe un mensaje…|Mensaje|Enviar|Minimizar chat|Abrir chat|Cerrar chat|Estás enviando mensajes muy rápido. Inténtalo de nuevo en un momento.|Mensaje no enviado. Inténtalo de nuevo.|No se puede conectar con el chat ahora. Inténtalo de nuevo.|%s está escribiendo…|Alguien|Me gustaría hablar con una persona, por favor.",
+  fr: "Parler à une personne|Personne n'est disponible pour le moment. Laissez votre email et nous vous répondrons.|Votre email|Écrivez un message…|Message|Envoyer|Réduire le chat|Ouvrir le chat|Fermer le chat|Vous envoyez des messages trop vite. Réessayez dans un instant.|Message non envoyé. Veuillez réessayer.|Impossible de joindre le chat pour le moment. Veuillez réessayer.|%s écrit…|Quelqu'un|J'aimerais parler à une personne, s'il vous plaît.",
+  de: "Mit einem Menschen sprechen|Gerade ist niemand da. Hinterlassen Sie Ihre E-Mail, wir antworten dort.|Ihre E-Mail|Nachricht schreiben…|Nachricht|Senden|Chat minimieren|Chat öffnen|Chat schließen|Sie senden zu schnell. Bitte gleich noch einmal versuchen.|Nachricht nicht gesendet. Bitte erneut versuchen.|Der Chat ist gerade nicht erreichbar. Bitte erneut versuchen.|%s schreibt…|Jemand|Ich möchte bitte mit einem Menschen sprechen.",
+  pt: "Falar com uma pessoa|Ninguém está disponível agora. Deixe seu email e responderemos por lá.|Seu email|Escreva uma mensagem…|Mensagem|Enviar|Minimizar chat|Abrir chat|Fechar chat|Você está enviando mensagens rápido demais. Tente novamente em instantes.|Mensagem não enviada. Tente novamente.|Não foi possível acessar o chat agora. Tente novamente.|%s está digitando…|Alguém|Gostaria de falar com uma pessoa, por favor.",
+  it: "Parla con una persona|Al momento non c'è nessuno. Lascia la tua email e ti risponderemo lì.|La tua email|Scrivi un messaggio…|Messaggio|Invia|Riduci chat|Apri chat|Chiudi chat|Stai inviando messaggi troppo velocemente. Riprova tra poco.|Messaggio non inviato. Riprova.|Impossibile raggiungere la chat ora. Riprova.|%s sta scrivendo…|Qualcuno|Vorrei parlare con una persona, per favore.",
+  nl: "Praat met een mens|Er is nu niemand beschikbaar. Laat je e-mail achter, dan antwoorden we daar.|Je e-mail|Schrijf een bericht…|Bericht|Versturen|Chat minimaliseren|Chat openen|Chat sluiten|Je stuurt te snel berichten. Probeer het zo opnieuw.|Bericht niet verstuurd. Probeer het opnieuw.|De chat is nu niet bereikbaar. Probeer het opnieuw.|%s typt…|Iemand|Ik wil graag met een mens praten.",
+  ru: "Связаться с человеком|Сейчас никого нет. Оставьте email, и мы ответим туда.|Ваш email|Напишите сообщение…|Сообщение|Отправить|Свернуть чат|Открыть чат|Закрыть чат|Вы отправляете сообщения слишком быстро. Попробуйте чуть позже.|Сообщение не отправлено. Попробуйте ещё раз.|Чат сейчас недоступен. Попробуйте ещё раз.|%s печатает…|Кто-то|Я хотел(а) бы поговорить с человеком.",
+  zh: "联系人工客服|现在没有人在线。留下您的邮箱，我们会通过邮件回复。|您的邮箱|输入消息…|消息|发送|最小化聊天|打开聊天|关闭聊天|您发送消息太快了，请稍后再试。|消息未发送，请重试。|暂时无法连接聊天，请重试。|%s 正在输入…|有人|我想和人工客服聊聊。",
+  ja: "スタッフと話す|ただいま対応できるスタッフがいません。メールアドレスを残していただければ、メールで返信します。|メールアドレス|メッセージを入力…|メッセージ|送信|チャットを最小化|チャットを開く|チャットを閉じる|送信が早すぎます。少し待ってからお試しください。|送信できませんでした。もう一度お試しください。|チャットに接続できません。もう一度お試しください。|%s が入力中…|誰か|スタッフと話したいです。",
+  ar: "تحدث إلى شخص|لا يوجد أحد متاح الآن. اترك بريدك الإلكتروني وسنرد عليك هناك.|بريدك الإلكتروني|اكتب رسالة…|رسالة|إرسال|تصغير المحادثة|فتح المحادثة|إغلاق المحادثة|أنت ترسل الرسائل بسرعة كبيرة. حاول مرة أخرى بعد قليل.|لم تُرسل الرسالة. حاول مرة أخرى.|لا يمكن الوصول إلى المحادثة الآن. حاول مرة أخرى.|%s يكتب…|شخص ما|أود التحدث إلى شخص من فضلك.",
+};
+
+export type Strings = ReturnType<typeof strings>;
+
+/** Picks the first supported language from the hints (data-lang, then the browser's list). */
+export function strings(...hints: (string | undefined)[]) {
+  const lang = hints.map((h) => h?.toLowerCase().split(/[-_]/)[0] ?? "").find((h) => h in L) ?? "en";
+  const [human, offline, emailLabel, placeholder, messageLabel, send, minimize, open, close, tooFast, notSent, unreachable, typing, someone, humanMessage] =
+    L[lang]!.split("|") as string[] as [string, string, string, string, string, string, string, string, string, string, string, string, string, string, string];
+  return { lang, rtl: lang === "ar", human, offline, emailLabel, placeholder, messageLabel, send, minimize, open, close, tooFast, notSent, unreachable, typing, someone, humanMessage };
+}

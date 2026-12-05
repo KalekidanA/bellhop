@@ -11,6 +11,7 @@ export async function register() {
   ]);
   const weekly = await import("./lib/weekly");
   const events = await import("./lib/api/events");
+  const push = await import("./lib/push/push");
   startWorker({
     ...jobHandlers,
     notify_escalation: sendEscalationAlerts,
@@ -20,6 +21,8 @@ export async function register() {
     client_report: reports.sendClientReport,
     weekly_summary: weekly.sendWeeklySummary,
     deliver_event: events.deliverEvent,
+    notify_push: push.fanOutPush,
+    deliver_push: (p) => push.deliverPush(p),
   });
   reports.startReportScheduler();
   weekly.startWeeklyScheduler();

@@ -58,7 +58,9 @@ export async function switchWorkspace(form: FormData) {
     where: { userId_workspaceId: { userId: session.userId, workspaceId } },
   });
   if (member) await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: workspaceId } });
-  redirect("/inbox");
+  // From a push notification: open that chat after switching.
+  const c = String(form.get("c") ?? "");
+  redirect(member && /^[\w-]{1,40}$/.test(c) ? `/inbox?c=${c}` : "/inbox");
 }
 
 // ---- Alert channels (Phase 5) ----

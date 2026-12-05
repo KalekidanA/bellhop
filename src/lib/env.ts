@@ -35,6 +35,10 @@ const schema = z.object({
   DEMO_WIDGET_KEY: z.string().optional(),
   /** Landing "Try it on your website" demo: global AI spend cap per UTC day (USD, default 1.00). Read by src/lib/demo/limits.ts. */
   DEMO_DAILY_BUDGET_USD: z.string().optional(),
+  /** Web Push (PWA phone inbox). Generate with `node scripts/vapid-keys.mjs`. All three or none. */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

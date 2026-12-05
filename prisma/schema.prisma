@@ -101,6 +101,22 @@ model User {
   phoneCodeHash      String?
   phoneCodeExpiresAt DateTime?
   phoneCodeAttempts  Int       @default(0)
+  pushSubscriptions  PushSubscription[]
+}
+
+/// Web Push (PWA) subscription for one browser/device of a user.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {
@@ -340,6 +356,9 @@ model Conversation {
   referrer         String?
   userAgent        String?
   country          String?
+  /// Visitor's language (ISO 639-1): detected from their messages, browser language as a hint.
+  visitorLanguage  String?
+  browserLanguage  String?
   lastMessageAt    DateTime           @default(now())
   unreadForTeam    Boolean            @default(false)
   offlineAlertedAt DateTime?
@@ -373,6 +392,10 @@ model Message {
   completionTokens Int?
   /// Answered with Ostel's platform key (counts against the Agency's included AI).
   platformAi       Boolean       @default(false)
+  /// Detected language of this message (visitor messages; agent replies sent translated).
+  language         String?
+  /// Cached translations by language code ({"en": "…"}); a translated agent reply keeps its original here.
+  translations     Json?
   createdAt        DateTime      @default(now())
   conversation     Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author           User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
