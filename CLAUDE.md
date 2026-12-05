@@ -94,8 +94,16 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `bellhop.thalorlabs.app`.
 - Final: all checks green, PROGRESS.md complete, list of manual steps for the user.
 
+### Phase 10: Business plan ($89/mo)
+- New plan **BUSINESS** at $89/mo (`STRIPE_PRICE_BUSINESS`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; upgrade/downgrade between Pro and Business through the Customer Portal.
+- `getPlanLimits` stays the single source: Business = everything in Pro, plus:
+  - **Agency / multi-client:** the paying workspace can create up to 10 client workspaces that inherit its plan (one bill). Workspace switcher in the app shell; owner keeps OWNER on each client workspace; clients can be invited to their own workspace only. Downgrade → client workspaces beyond the plan pause (same pattern as extra widgets).
+  - **Full white-label:** per-workspace brand name + logo used in the widget and in visitor/agent emails (sender display name, no "Bellhop" text), no badge or Bellhop name anywhere visitor-facing. Custom widget domain only if it can be done simply and safely; otherwise log it in DECISIONS.md and list it as a manual/future step.
+- Landing + Billing pages: three plans (Free / Pro $19 / Business $89), upgrade prompts at the new limits.
+- Tests for the new gating (client-workspace cap, white-label on/off, price-id → plan mapping).
+
 ## Env vars
-`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, RESEND_API_KEY, EMAIL_FROM`
+`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, RESEND_API_KEY, EMAIL_FROM`
 
 ## Definition of done
 New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.
