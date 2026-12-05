@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ConversationStatus } from "@/generated/prisma/enums";
 import type { ConversationSummary, PublicMessage } from "@/lib/realtime/events";
 import { useInboxEvents, useRealtime } from "@/components/realtime";
+import { toast } from "@/components/toast";
 import { Button } from "@/components/ui";
 import { assignAction, conversationAction, listAction, openAction, replyAction, typingAction } from "./actions";
 
@@ -163,7 +164,7 @@ export function Inbox(props: {
     try {
       await fn();
     } catch {
-      setError("That didn't work. Please try again.");
+      toast("That didn't work. Please try again.");
     } finally {
       setBusy(false);
     }

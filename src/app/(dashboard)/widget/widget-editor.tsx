@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { toast } from "@/components/toast";
 import { Button, Field, FormMessage, SubmitButton } from "@/components/ui";
 import { addWidget, deleteWidget, updateWidget } from "./actions";
 
@@ -52,6 +53,7 @@ function DeleteWidget({ id }: { id: string }) {
 export function WidgetEditor({
   widget,
   snippet,
+  installAnchor,
   canEdit,
   canRemoveBadge,
   canDelete,
@@ -59,6 +61,7 @@ export function WidgetEditor({
 }: {
   widget: WidgetValues;
   snippet: string;
+  installAnchor?: boolean;
   canEdit: boolean;
   canRemoveBadge: boolean;
   canDelete: boolean;
@@ -113,7 +116,7 @@ export function WidgetEditor({
             This widget is paused: the Free plan includes 1 widget, so only your oldest one is live. {upgrade} to turn it back on, or delete it.
           </p>
         )}
-        <div className="rounded-xl border border-line bg-card p-5">
+        <div id={installAnchor ? "install" : undefined} className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
           <h2 className="text-lg">Install</h2>
           <p className="mt-1 text-sm text-stone">Paste this just before the closing &lt;/body&gt; tag on every page.</p>
           <pre className="mt-3 overflow-x-auto rounded-md border border-line bg-paper p-3 text-xs">{snippet}</pre>
@@ -121,7 +124,7 @@ export function WidgetEditor({
             type="button"
             variant="ghost"
             className="mt-3"
-            onClick={() => navigator.clipboard?.writeText(snippet).then(() => setCopied(true), () => {})}
+            onClick={() => (navigator.clipboard?.writeText(snippet) ?? Promise.reject()).then(() => setCopied(true), () => toast("Couldn't copy. Select the snippet and copy it by hand."))}
           >
             {copied ? "Copied" : "Copy snippet"}
           </Button>

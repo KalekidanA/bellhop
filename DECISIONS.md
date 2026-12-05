@@ -87,3 +87,11 @@
 - **Downgrade behavior:** nothing is deleted. Extra widgets (all but the oldest) pause: public widget routes return 403 and `/widget` shows a notice. Badge is forced back on at serve time; Slack is checked at send; existing knowledge pages stay indexed, but new or re-crawled sources are capped at 20.
 - **Widgets:** admins can add (if `canAddWidget`) and delete widgets (at least one kept; conversations survive via `SetNull`).
 - **Testing:** `BELLHOP_FAKE_STRIPE_URL` (non-production only) points the client at a fake server; `scripts/phase7-e2e.ts` signs webhook payloads locally with `STRIPE_WEBHOOK_SECRET`.
+
+## Phase 8 — Landing + polish
+- **No migration.** Checklist progress is computed from existing rows, nothing stored: AI = an `AiCredential`; website = any `KnowledgeSource`; customized = a widget with `updatedAt` > `createdAt` + 1s; installed = a widget conversation whose `pageUrl` doesn't start with `APP_URL` (preview chats don't count); team = >1 member or any invite.
+- **Checklist lives at `/start`** (always in the nav as "Get started"), not above the inbox, which is a full-height three-pane layout. Signup redirects there; login, magic link and invites still go to `/inbox`.
+- **Demo widget:** `DEMO_WIDGET_KEY` env; in development the seed workspace's oldest widget; unset in production = no demo. Loaded with `next/script` (the widget finds its tag by `data-key`). Signup CTAs are plain `<a>` (full navigation) so the fixed demo widget doesn't follow visitors into the app. `?ref=` is validated with the same pattern as the proxy before it goes on CTAs.
+- **Comparison copy:** Intercom list prices $29–$132/seat/mo (annual) + Fin $0.99/outcome, from Intercom's pricing page via search in Dec 2026; example "5 seats + 500 AI answers ≈ $640" uses the cheapest seat. Re-check before launch.
+- **Toasts:** tiny event-based `toast()` + `<Toaster/>` in the dashboard layout (no dependency), used for client-side failures (inbox actions, copy snippet). Form validation errors stay inline (`FormMessage`).
+- **SEO:** OG image generated with `next/og` (built in). `robots.txt` disallows dashboard paths and `/widget$` only, so crawlers rendering customer sites can still fetch `/widget.js`.

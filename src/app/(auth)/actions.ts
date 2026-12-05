@@ -46,7 +46,7 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   });
   await createSession(user.id, ws.id);
   jar.delete("bh_ref");
-  redirect("/inbox");
+  redirect("/start");
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {

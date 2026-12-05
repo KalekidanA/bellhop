@@ -25,6 +25,7 @@ export default async function WidgetPage() {
           <WidgetEditor
             key={w.id}
             snippet={`<script src="${appUrl()}/widget.js" data-key="${w.publicKey}" async></script>`}
+            installAnchor={i === 0}
             canEdit={manager}
             canDelete={manager && widgets.length > 1}
             paused={!widgetActive(limits, i)}

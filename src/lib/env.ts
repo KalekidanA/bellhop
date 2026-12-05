@@ -10,6 +10,7 @@ const schema = z.object({
   STRIPE_PRICE_PRO: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Bellhop <hello@bellhop.thalorlabs.app>"),
+  DEMO_WIDGET_KEY: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

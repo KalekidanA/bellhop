@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 const items = [
+  { href: "/start", label: "Get started", icon: "M5 12l4 4L19 6" },
   { href: "/inbox", label: "Inbox", icon: "M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z" },
   { href: "/knowledge", label: "Knowledge", icon: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 8h6M9 12h6" },
   { href: "/widget", label: "Widget", icon: "M4 5h16v11H9l-5 4z" },
