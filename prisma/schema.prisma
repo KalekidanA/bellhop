@@ -153,6 +153,8 @@ model Workspace {
   lastReportPeriod     String?
   /// Founding member: pays the founding price while this subscription stays active (lost on cancel).
   founding             Boolean           @default(false)
+  /// Optional answers from the welcome screen (website, category, team size, visitors, AI use, picked plan). See src/lib/profile.ts.
+  profile              Json?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
   agency               Workspace?        @relation("AgencyClients", fields: [agencyId], references: [id], onDelete: SetNull)

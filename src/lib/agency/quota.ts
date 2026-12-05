@@ -2,7 +2,7 @@ import type { PlanLimits } from "@/lib/plan";
 import type { ChatMessage } from "@/lib/ai/provider";
 import type { ContextChunk } from "@/lib/answer/prompt";
 
-/** One block of included AI (the plan's allowance and each $25 top-up). */
+/** One $25 AI top-up (same on every plan). The plans' own allowances live in `getPlanLimits`. */
 export const AI_BLOCK = { conversations: 5_000, costMicros: 15_000_000 } as const;
 export const SMS_BLOCK = 300;
 /** Top-ups that can be bought per billing period (each is paid for, so this is a sanity limit). */
@@ -22,14 +22,14 @@ export const PLATFORM_LIMITS = {
 
 export type AiAllowance = { conversations: number; costMicros: number };
 
-/** The plan's own allowance per billing period (Agency 5,000 / $15 / 300; Business 1,500 / $5 / 100). */
+/** The plan's own allowance per billing period (Agency 5,000 / $20 / 300; Business 2,000 / $8 / 100). */
 export const includedQuota = (limits: PlanLimits): { ai: AiAllowance; sms: number } => ({
   ai: { conversations: limits.includedAiConversations, costMicros: limits.includedAiCostMicros },
   sms: limits.smsPerMonth,
 });
 
 /** The plan's allowance plus one Agency-size block per top-up (same $25 / $10 top-ups on every plan). */
-export const aiCaps = (topups: number, base: AiAllowance = AI_BLOCK) => ({
+export const aiCaps = (topups: number, base: AiAllowance) => ({
   conversations: base.conversations + AI_BLOCK.conversations * topups,
   costMicros: base.costMicros + AI_BLOCK.costMicros * topups,
 });
@@ -81,18 +81,31 @@ export function trimForPlatform<C extends ContextChunk>(opts: { system: (chunks:
   return { system, chunks, messages: kept, promptBytes: bytes(system) + msgBytes() };
 }
 
-export type AiRoute = "platform" | "own" | "ai_quota";
+export type AiRoute = "platform" | "own" | "ai_quota" | "ai_burst";
 
-/** Which key answers: Ostel AI while the agency has quota, then the client's own key, else a human. */
+/** Abuse guard for automated use of included AI (own-key replies don't count and aren't limited). */
+export const AI_BURST = { perVisitorPerHour: 30, perWorkspacePerHour: 300 } as const;
+export type BurstState = "ok" | "visitor" | "workspace";
+
+/** Included-AI replies in the last hour → which burst limit (if any) is reached. */
+export function burstLimit(o: { visitorReplies: number; workspaceReplies: number }): BurstState {
+  if (o.workspaceReplies >= AI_BURST.perWorkspacePerHour) return "workspace";
+  if (o.visitorReplies >= AI_BURST.perVisitorPerHour) return "visitor";
+  return "ok";
+}
+
+/** Which key answers: Ostel AI while the pool has allowance (and no burst limit is hit), then the own key, else a human. */
 export function chooseAiRoute(o: {
   agencyActive: boolean;
   platformConfigured: boolean;
   platformReplies: number;
   hasOwnKey: boolean;
   quota: "ok" | "exhausted";
+  burst?: BurstState;
 }): AiRoute {
   if (!o.agencyActive || !o.platformConfigured) return "own";
   if (o.platformReplies >= PLATFORM_LIMITS.maxRepliesPerConversation || o.quota === "exhausted") return o.hasOwnKey ? "own" : "ai_quota";
+  if (o.burst && o.burst !== "ok") return o.hasOwnKey ? "own" : "ai_burst";
   return "platform";
 }
 
@@ -120,6 +133,28 @@ export function billingPeriod(anchor: Date | null, now: Date) {
     start = onDay(y, startMonth, day);
   }
   return { start, end: onDay(y, startMonth + 1, day), key: ymd(start) };
+}
+
+type Used = { conversations: number; costMicros: number };
+
+/** The one "AI allowance" number customers see: the higher of conversations-used % and cost-used % (0–100, 100 only when used up). */
+export function allowancePercent(used: Used, caps: Used) {
+  const frac = Math.max(used.conversations / caps.conversations, used.costMicros / caps.costMicros);
+  if (frac >= 1) return 100;
+  return Math.max(0, Math.min(99, Math.floor(frac * 100)));
+}
+
+/**
+ * "≈ N typical chats left": remaining cost ÷ this period's average cost per conversation (before any
+ * chats, the allowance's own average), floored, at least 0, never above the conversations left.
+ */
+export function typicalChatsLeft(used: Used, caps: Used) {
+  const convLeft = Math.max(0, caps.conversations - used.conversations);
+  const costLeft = Math.max(0, caps.costMicros - used.costMicros);
+  // costLeft ÷ (cost ÷ conversations), kept in integers so exact answers don't round down.
+  const [cost, convs] = used.conversations > 0 ? [used.costMicros, used.conversations] : [caps.costMicros, caps.conversations];
+  if (cost <= 0) return convLeft;
+  return Math.min(convLeft, Math.floor((costLeft * convs) / cost));
 }
 
 export function usageAlertLevel(used: { conversations: number; costMicros: number }, caps: { conversations: number; costMicros: number }) {

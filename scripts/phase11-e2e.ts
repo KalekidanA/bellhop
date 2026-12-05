@@ -85,7 +85,8 @@ async function main() {
     const hero = await page.locator("main h1 + p").innerText();
     check(hero.includes("$29/mo flat, unlimited seats, unlimited AI answers"), "landing: hero says $29/mo flat");
     const pricing = await page.locator("#pricing").innerText();
-    check(["Free", "Pro", "Business", "Agency"].every((n) => pricing.includes(n)) && pricing.indexOf("Business") < pricing.indexOf("Agency"), "landing: Free / Pro / Business / Agency");
+    const cards = await page.locator("[data-plan-card]").evaluateAll((els) => els.map((e) => e.getAttribute("data-plan-card")));
+    check(JSON.stringify(cards) === JSON.stringify(["FREE", "PRO", "BUSINESS", "AGENCY"]), "landing: Free / Pro / Business / Agency");
     check(pricing.includes("$29") && pricing.includes("$89") && pricing.includes("$249"), "landing: regular prices $29 / $89 / $249");
     for (const [plan, reg, low] of [["PRO", "$29", "$21"], ["BUSINESS", "$89", "$72"], ["AGENCY", "$249", "$199"]] as const) {
       const card = page.getByTestId(`price-${plan}`);
@@ -120,8 +121,7 @@ async function main() {
     await page.getByTestId("plans").waitFor({ timeout: 15_000 });
     check(await page.getByTestId("founding-badge").isVisible(), "billing: Founding member badge");
     check((await page.locator("main").innerText()).includes("$72/mo"), "billing: shows $72/mo");
-    check((await page.getByTestId("usage").innerText()).includes("of 1,500"), "billing: usage meter capped at 1,500 conversations");
-    check((await page.getByTestId("usage").innerText()).includes("of $5.00"), "billing: usage meter capped at $5");
+    check((await page.getByTestId("usage").innerText()).includes("2,000 typical chats left"), "billing: AI allowance ≈ 2,000 typical chats (Phase 13)");
     check((await page.getByTestId("usage").innerText()).includes("0 of 100"), "billing: 100 texts");
     check(await page.getByRole("link", { name: "Brand & channels" }).first().isVisible(), "nav: Brand & channels for Business");
     await page.goto(`${base}/agency`);

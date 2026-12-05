@@ -5,20 +5,26 @@ import { useActionState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
 import { signup } from "../actions";
 
-export function SignupForm({ referral }: { referral?: string }) {
+export function SignupForm({ referral, plan, planNote }: { referral?: string; plan?: string | null; planNote?: string | null }) {
   const [state, action] = useActionState(signup, undefined);
   return (
     <form action={action} className="space-y-4">
       <div>
         <h1 className="text-2xl">Open your front desk</h1>
-        <p className="mt-1 text-sm text-stone">Free forever for one widget. No card needed.</p>
+        <p className="mt-1 text-sm text-stone">Free forever for one website. No card needed.</p>
       </div>
+      {planNote && (
+        <p data-plan-note className="rounded-md border border-line bg-paper px-3 py-2 text-sm">
+          {planNote}
+        </p>
+      )}
       <FormMessage state={state} />
       <Field label="Your name" name="name" autoComplete="name" required />
       <Field label="Work email" name="email" type="email" autoComplete="email" required />
       <Field label="Password" name="password" type="password" autoComplete="new-password" minLength={8} required />
       <Field label="Company or workspace name" name="workspace" autoComplete="organization" required />
       {referral && <input type="hidden" name="ref" value={referral} />}
+      {plan && <input type="hidden" name="plan" value={plan} />}
       <SubmitButton className="w-full" pendingText="Creating account…">
         Create account
       </SubmitButton>

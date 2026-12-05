@@ -85,7 +85,7 @@ export function AlertChannels({ channels, manage, slackAllowed }: { channels: Ch
             {!slackAllowed && (
               <span className="block text-xs text-stone">
                 Slack alerts are part of Pro.{" "}
-                <Link href="/billing" className="font-medium text-ember hover:underline">
+                <Link href="/billing?plan=PRO#plans" className="font-medium text-ember hover:underline">
                   Upgrade
                 </Link>
               </span>

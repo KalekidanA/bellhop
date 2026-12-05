@@ -13,6 +13,7 @@ import { env } from "@/lib/env";
 import { createWorkspace, normalizeEmail } from "@/lib/workspace";
 import { authRateLimited } from "@/lib/auth-limits";
 import { bareAddress } from "@/lib/agency/brand";
+import { afterSignupPath, parsePlanParam } from "@/lib/plan-fit";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -27,12 +28,13 @@ const signupSchema = z.object({
   password,
   workspace: z.string().trim().min(1, "Name your workspace.").max(100),
   ref: z.string().optional().transform((v) => (v && /^[a-z0-9]{4,32}$/i.test(v) ? v : undefined)),
+  plan: z.unknown().optional().transform((v) => parsePlanParam(v)),
 });
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, workspace, ref } = parsed.data;
+  const { name, workspace, ref, plan } = parsed.data;
   const userEmail = normalizeEmail(parsed.data.email);
   const limited = await authRateLimited("signup");
   if (limited) return { error: limited };
@@ -51,7 +53,7 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   });
   await createSession(user.id, ws.id);
   jar.delete("bh_ref");
-  redirect("/start");
+  redirect(afterSignupPath(plan));
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {

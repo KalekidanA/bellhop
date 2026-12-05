@@ -24,6 +24,7 @@ const REASON_TEXT: Record<AlertReason, string> = {
   ai_error: "The AI provider failed while answering.",
   refused: "The AI declined to answer this one.",
   ai_quota: "This month's included AI is used up and there's no AI key of your own connected, so a human needs to answer.",
+  ai_burst: "This chat sent a lot of messages very quickly (more than a person usually does), so the included AI paused and a human needs to answer.",
   offline: "A visitor is waiting for a reply and nobody on the team is online.",
 };
 

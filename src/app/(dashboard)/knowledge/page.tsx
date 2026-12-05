@@ -5,6 +5,7 @@ import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getPlanLimits } from "@/lib/plan";
 import { deleteSource, reindexSource } from "./actions";
+import { readProfile } from "@/lib/profile";
 import { AddWebsiteForm, LiveStatus, SearchForm, UploadForm } from "./forms";
 
 export const metadata: Metadata = { title: "Knowledge" };
@@ -57,7 +58,7 @@ export default async function KnowledgePage() {
         {manager && full && (
           <p role="alert" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
             You&apos;ve reached the Free plan&apos;s {limits.knowledgePages}-page limit. Remove a source or{" "}
-            <Link href="/billing" className="font-medium text-ember hover:underline">
+            <Link href="/billing?plan=PRO#plans" className="font-medium text-ember hover:underline">
               upgrade to Pro
             </Link>{" "}
             for unlimited pages.
@@ -65,7 +66,7 @@ export default async function KnowledgePage() {
         )}
         {manager && (
           <div className="grid gap-6 lg:grid-cols-2">
-            <AddWebsiteForm disabled={full} />
+            <AddWebsiteForm disabled={full} defaultUrl={readProfile(workspace.profile).website} />
             <UploadForm disabled={full} />
           </div>
         )}

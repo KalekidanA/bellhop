@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
-import { connectOpenRouter, saveManualKey, testAiConnection, updateAiSettings } from "./actions";
+import { askTestQuestion, connectOpenRouter, saveManualKey, testAiConnection, updateAiSettings, type TestAnswerState } from "./actions";
 
 const CAPS = ["5", "10", "25"];
 
@@ -45,13 +45,13 @@ function CapPicker({ initial }: { initial: number | null }) {
   );
 }
 
-export function OpenRouterConnectForm() {
+export function OpenRouterConnectForm({ initialCap = null, label = "Connect AI (1-Click Setup)" }: { initialCap?: number | null; label?: string }) {
   const [state, action] = useActionState(connectOpenRouter, undefined);
   return (
     <form action={action} className="space-y-4">
       <FormMessage state={state} />
-      <CapPicker initial={null} />
-      <SubmitButton pendingText="Opening OpenRouter…">Connect AI (1-Click Setup)</SubmitButton>
+      <CapPicker initial={initialCap} />
+      <SubmitButton pendingText="Opening OpenRouter…">{label}</SubmitButton>
     </form>
   );
 }
@@ -126,5 +126,42 @@ export function TestConnectionForm() {
       <FormMessage state={state} />
       <SubmitButton variant="ghost" pendingText="Testing…">Send a test message</SubmitButton>
     </form>
+  );
+}
+
+/** Sends one test question as soon as AI is connected and shows the answer. */
+export function AutoTestAnswer() {
+  const [result, setResult] = useState<TestAnswerState | null>(null);
+  const [pending, start] = useTransition();
+  const started = useRef(false);
+  const run = () => start(async () => setResult(await askTestQuestion()));
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    start(async () => setResult(await askTestQuestion()));
+  }, []);
+  return (
+    <section className="rounded-xl border border-moss/30 bg-moss/5 p-5" data-testid="auto-test" aria-live="polite">
+      {pending || !result ? (
+        <p className="text-sm">Sending a test question to your AI: “Hi! What can you help me with?”…</p>
+      ) : result.answer ? (
+        <>
+          <h2 className="text-lg text-moss">It works!</h2>
+          <p className="mt-1 text-sm text-stone">We asked “Hi! What can you help me with?” and your AI answered:</p>
+          <blockquote className="mt-3 rounded-md border border-line bg-card px-3 py-2 text-sm">{result.answer}</blockquote>
+          <p className="mt-3 text-sm">
+            Next: <a href="/knowledge" className="text-ember underline underline-offset-2">add your website</a> so it can answer questions about your business.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-lg text-ember-dark">Connected, but the test didn&apos;t work</h2>
+          <p className="mt-1 text-sm">{result.error}</p>
+          <button type="button" onClick={run} className="mt-3 text-sm underline underline-offset-2">
+            Try again
+          </button>
+        </>
+      )}
+    </section>
   );
 }

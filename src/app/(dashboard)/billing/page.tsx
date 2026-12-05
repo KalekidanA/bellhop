@@ -4,7 +4,11 @@ import { getCurrentWorkspace } from "@/lib/auth";
 import { foundingConfigured, foundingOffer, planConfigured, stripeConfigured } from "@/lib/billing/stripe";
 import { db } from "@/lib/db";
 import { clientLimit, getPlanLimits, isPaid, PAID_PLANS, PLAN_LABEL } from "@/lib/plan";
-import { PLAN_BLURB, PLAN_FEATURES, price } from "@/lib/pricing";
+import { allowanceNote, price, resetDate } from "@/lib/pricing";
+import { allowancePercent, typicalChatsLeft } from "@/lib/agency/quota";
+import { PlanCard, PlanHelper, PlanTerms } from "@/components/plan-cards";
+import { parseFitAnswers, parsePlanParam, recommendPlan } from "@/lib/plan-fit";
+import Link from "next/link";
 import { PlanPrice } from "@/components/plan-price";
 import { ActionForm } from "@/components/action-form";
 import { agencyContextFor, usageSummary } from "@/lib/agency/context";
@@ -12,10 +16,7 @@ import { loadBrand } from "@/lib/agency/branding";
 import { PortalButton, UpgradeButton } from "./billing-buttons";
 import { buyTopup, requestSetup } from "./actions";
 
-const money = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
-
-function Meter({ label, used, cap, display }: { label: string; used: number; cap: number; display: string }) {
-  const pct = Math.min(100, Math.round((used / cap) * 100));
+function Meter({ label, pct, display }: { label: string; pct: number; display: string }) {
   return (
     <div>
       <div className="flex justify-between text-sm">
@@ -34,9 +35,13 @@ export const metadata: Metadata = { title: "Billing" };
 const day = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const cap = (n: number) => (n === Infinity ? "Unlimited" : String(n));
 
-export default async function BillingPage({ searchParams }: { searchParams: Promise<{ checkout?: string; topup?: string }> }) {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace, membership } = await getCurrentWorkspace();
-  const { checkout, topup } = await searchParams;
+  const sp = await searchParams;
+  const { checkout, topup } = sp;
+  const answers = parseFitAnswers(sp);
+  const fit = answers ? recommendPlan(answers) : null;
+  const wanted = parsePlanParam(sp.plan);
   if (workspace.agencyId) {
     const brand = await loadBrand(workspace.id);
     return (
@@ -48,6 +53,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   }
   const agency = await agencyContextFor(workspace.id);
   const usage = agency ? await usageSummary(agency) : null;
+  const aiUsed = usage ? { conversations: usage.ai.conversations, costMicros: usage.ai.costMicros } : null;
+  const aiPct = usage && aiUsed ? allowancePercent(aiUsed, usage.ai.caps) : 0;
+  const chatsLeft = usage && aiUsed ? typicalChatsLeft(aiUsed, usage.ai.caps) : 0;
   const clients = agency ? await db.workspace.count({ where: { agencyId: workspace.id } }) : 0;
   const [widgets, pages] = await Promise.all([
     db.widget.count({ where: { workspaceId: workspace.id } }),
@@ -73,15 +81,15 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     ...(extras
       ? ([
           ["White-label + custom domains", `Yes, ${limits.customHostnames === 1 ? "1 domain" : `up to ${limits.customHostnames} domains`}`, ""],
-          ["Included AI per month", `${limits.includedAiConversations.toLocaleString()} conversations or $${limits.includedAiCostMicros / 1_000_000}`, ""],
-          ["SMS alerts per month", String(limits.smsPerMonth), ""],
+          ["AI allowance", `About ${limits.includedAiConversations.toLocaleString("en-US")} typical chats a month`, ""],
+          ["Text alerts per month", String(limits.smsPerMonth), ""],
         ] as [string, string, string][])
       : []),
   ];
 
   return (
     <>
-      <PageHeader title="Billing" description="One flat price. Unlimited seats, unlimited AI answers." />
+      <PageHeader title="Billing" description="One flat price. Unlimited team members, unlimited AI answers." />
       <div className="max-w-2xl space-y-6">
         {checkout === "success" && !pro && (
           <p role="status" className="rounded-md border border-moss/30 bg-moss/5 px-3 py-2 text-sm text-moss">
@@ -159,34 +167,36 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 </span>
               )}
             </div>
+            <PlanHelper action="/billing#plan-helper" answers={answers} />
             <div className="grid gap-4 sm:grid-cols-3">
               {PAID_PLANS.filter(planConfigured).map((plan) => {
                 const current = workspace.plan === plan;
                 // Founding members keep founding prices on every plan; new subscribers see them while places last.
                 const founding = pro ? workspace.founding : !!offer && foundingConfigured(plan);
                 return (
-                  <div key={plan} className={`flex flex-col rounded-xl border bg-card p-5 ${current ? "border-ember" : "border-line"}`}>
-                    <h3 className="text-lg">{PLAN_LABEL[plan]}</h3>
-                    <p className="mt-1 text-xs text-stone">{PLAN_BLURB[plan]}</p>
-                    <div className="mt-3">
-                      <PlanPrice plan={plan} founding={founding} spots={pro ? null : offer} />
-                    </div>
-                    <ul className="mt-4 flex-1 space-y-1.5 text-xs">
-                      {PLAN_FEATURES[plan].map((f) => (
-                        <li key={f}>{f}</li>
-                      ))}
-                    </ul>
-                    <div className="mt-5">
-                      {current ? (
+                  <PlanCard
+                    key={plan}
+                    plan={plan}
+                    compact
+                    highlighted={current || (!fit && wanted === plan)}
+                    fit={fit?.plan === plan ? fit.why : null}
+                    price={<PlanPrice plan={plan} founding={founding} spots={pro ? null : offer} />}
+                    cta={
+                      current ? (
                         <p className="text-sm text-stone">Current plan</p>
                       ) : (
-                        <UpgradeButton plan={plan} primary={!pro && plan === "PRO"} label={`${pro ? "Switch" : "Upgrade"} to ${PLAN_LABEL[plan]}`} />
-                      )}
-                    </div>
-                  </div>
+                        <UpgradeButton
+                          plan={plan}
+                          primary={(fit?.plan ?? wanted ?? (pro ? null : "PRO")) === plan}
+                          label={`${pro ? "Switch" : "Upgrade"} to ${PLAN_LABEL[plan]}`}
+                        />
+                      )
+                    }
+                  />
                 );
               })}
             </div>
+            <PlanTerms />
             <p className="text-xs text-stone">
               {pro
                 ? "Switching is prorated. To cancel or update your card, use Manage billing. Cancelling ends founding pricing; resubscribing later is at the regular price."
@@ -208,16 +218,37 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 {day(usage.period.start)} – {day(usage.period.end)} (resets on your billing date)
               </span>
             </div>
-            <Meter label="AI conversations" used={usage.ai.conversations} cap={usage.ai.caps.conversations} display={`${usage.ai.conversations.toLocaleString()} of ${usage.ai.caps.conversations.toLocaleString()}`} />
-            <Meter label="AI cost" used={usage.ai.costMicros} cap={usage.ai.caps.costMicros} display={`${money(usage.ai.costMicros)} of ${money(usage.ai.caps.costMicros)}`} />
-            <Meter label="SMS texts" used={usage.sms.used} cap={usage.sms.cap} display={`${usage.sms.used} of ${usage.sms.cap}`} />
+            <div id="ai-allowance" className="scroll-mt-6 space-y-2">
+              <Meter label="AI allowance" pct={aiPct} display={`${aiPct}% used`} />
+              <p className="text-sm" data-testid="chats-left">
+                {aiPct >= 100 ? "Used up for this month." : `≈ ${chatsLeft.toLocaleString("en-US")} typical chats left`}
+                <span className="text-stone"> · starts fresh on {resetDate(usage.period.end)}</span>
+              </p>
+              <p className="text-xs text-stone">{allowanceNote(limits.includedAiConversations)}</p>
+            </div>
+            {aiPct >= 100 && (
+              <div role="status" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
+                <p>Your chat still works: visitors are connected with your team. To get AI answers back, pick one:</p>
+                <ol className="mt-2 list-decimal space-y-1 pl-5">
+                  <li>Add a top-up below (+5,000 chats for $25).</li>
+                  <li>
+                    <Link href="/ai-key" className="text-ember underline underline-offset-2">
+                      Connect your own AI key
+                    </Link>
+                    {isAgency ? " in a client's workspace" : ""}.
+                  </li>
+                  <li>Or wait: it starts fresh on {resetDate(usage.period.end)}.</li>
+                </ol>
+              </div>
+            )}
+            <Meter label="Text alerts" pct={Math.min(100, Math.round((usage.sms.used / usage.sms.cap) * 100))} display={`${usage.sms.used} of ${usage.sms.cap}`} />
             <p className="text-xs text-stone">
-              Included AI stops at whichever AI limit comes first. Then {isAgency ? "clients with their own AI key switch to it automatically; the rest go" : "your own AI key takes over if you've connected one; otherwise chats go"} to your team (Needs
-              human). Over {usage.sms.cap} texts, alerts arrive by email only. You&apos;re never charged beyond what you bought.
+              When the AI allowance is used up, {isAgency ? "clients with their own AI key switch to it automatically; the rest go" : "your own AI key takes over if you've connected one; otherwise chats go"} to your team.
+              Over {usage.sms.cap} texts, alerts arrive by email only. You&apos;re never charged beyond what you bought.
             </p>
             {owner && stripeConfigured() && (
               <div className="flex flex-wrap gap-3">
-                <ActionForm action={buyTopup} submit="AI top-up: +5,000 conversations / +$15 AI, $25" variant="ghost">
+                <ActionForm action={buyTopup} submit="AI top-up: +5,000 chats, $25" variant="ghost">
                   <input type="hidden" name="kind" value="ai" />
                 </ActionForm>
                 <ActionForm action={buyTopup} submit="+300 texts, $10" variant="ghost">

@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
 import { addWebsite, searchKnowledge, uploadFile } from "./actions";
 
-export function AddWebsiteForm({ disabled }: { disabled: boolean }) {
+export function AddWebsiteForm({ disabled, defaultUrl }: { disabled: boolean; defaultUrl?: string }) {
   const [state, action] = useActionState(addWebsite, undefined);
   return (
     <form action={action} className="space-y-3 rounded-xl border border-line bg-card p-5">
       <h2 className="text-lg">Add your website</h2>
-      <p className="text-sm text-stone">We read your sitemap (or follow links), skip pages blocked by robots.txt, and keep the main text.</p>
+      <p className="text-sm text-stone">Type your website address. Ostel reads your pages and keeps the main text, so the AI can answer from it.</p>
       <FormMessage state={state} />
-      <Field label="Website URL" name="url" required placeholder="https://yourbusiness.com" inputMode="url" autoComplete="url" />
+      <Field label="Website address" name="url" required placeholder="https://yourbusiness.com" inputMode="url" autoComplete="url" defaultValue={defaultUrl} />
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2">
           <input type="radio" name="scope" value="site" defaultChecked /> Whole site

@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { AiProviderError, chat, type ProviderCredential } from "@/lib/ai/provider";
 import { agencyContextFor, checkAiUsageAlerts, onAiCapReached, platformAiConfigured, platformCredential, platformExtraBody } from "@/lib/agency/context";
-import { chooseAiRoute, PLATFORM_LIMITS, platformEligible, trimForPlatform, worstCaseCostMicros } from "@/lib/agency/quota";
-import { reserveAi, settleAi } from "@/lib/agency/usage";
+import { burstLimit, chooseAiRoute, PLATFORM_LIMITS, platformEligible, trimForPlatform, worstCaseCostMicros, type BurstState } from "@/lib/agency/quota";
+import { aiBurstCounts, reserveAi, settleAi } from "@/lib/agency/usage";
 import { afterTeamMessage } from "@/lib/email-channel";
 import { redactError } from "@/lib/ai/keys";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError } from "@/lib/ai/credentials";
@@ -21,6 +21,7 @@ import { aiMayAnswer, isHumanRequest, type EscalationReason } from "./rules";
 import { consumeAnswer } from "./stream";
 
 const HANDOFF_NOTE = "I've asked someone from the team to join. They'll reply right here.";
+const QUOTA_NOTE = "Let me connect you with the team. Someone will reply right here soon.";
 const FALLBACK_NOTE = "Sorry, I can't answer that right now. I've passed your message to the team and someone will reply here soon.";
 const ANSWER_TIMEOUT_MS = 90_000;
 
@@ -150,7 +151,12 @@ async function answer(conversationId: string) {
   const reserveMicros = worstCaseCostMicros(PLATFORM_LIMITS.maxInputBytes);
   let reservation: { ledgerId: string } | null = null;
   let quota: "ok" | "exhausted" = "ok";
+  let burst: BurstState = "ok";
   if (agency && platformEligible(routeInput)) {
+    burst = burstLimit(await aiBurstCounts(convo.workspaceId, convo.visitorId));
+    if (burst !== "ok") console.warn(`[ai-burst] ${burst} limit reached for workspace ${convo.workspaceId} (conversation ${conversationId}); included AI paused`);
+  }
+  if (agency && burst === "ok" && platformEligible(routeInput)) {
     const r = await reserveAi({ agencyId: agency.agencyId, workspaceId: convo.workspaceId, conversationId, period: agency.period, reserveMicros, base: agency.base.ai });
     if (r.ok) reservation = r;
     else {
@@ -158,8 +164,8 @@ async function answer(conversationId: string) {
       await onAiCapReached(agency);
     }
   }
-  const route = chooseAiRoute({ ...routeInput, hasOwnKey, quota });
-  if (route === "ai_quota") return void (await escalate(conversationId, "ai_quota", FALLBACK_NOTE));
+  const route = chooseAiRoute({ ...routeInput, hasOwnKey, quota, burst });
+  if (route === "ai_quota" || route === "ai_burst") return void (await escalate(conversationId, route, QUOTA_NOTE));
   const platform = route === "platform" && !!reservation && !!agency;
   const settle = async (actualMicros: number | null) => {
     if (!platform) return;

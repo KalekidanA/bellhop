@@ -32,7 +32,7 @@ const input = "w-full rounded-md border border-line bg-paper px-3 py-2 text-sm";
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-line bg-card p-6">
+    <section id={title.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "")} className="scroll-mt-6 rounded-xl border border-line bg-card p-6">
       <h2 className="text-xl">{title}</h2>
       {description && <p className="mt-1 text-sm text-stone">{description}</p>}
       <div className="mt-4 space-y-4">{children}</div>

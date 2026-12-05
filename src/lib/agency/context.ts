@@ -6,6 +6,7 @@ import { redactError } from "@/lib/ai/keys";
 import type { ProviderCredential } from "@/lib/ai/provider";
 import { aiCaps, billingPeriod, includedQuota, PLATFORM_LIMITS, smsCap, usageAlertLevel, type AiAllowance } from "./quota";
 import { claimAlert, quotaRow } from "./usage";
+import { allowanceNote, resetDate } from "@/lib/pricing";
 
 const agencySelect = {
   id: true,
@@ -86,35 +87,47 @@ async function ownerEmails(agencyId: string) {
   return owners.map((o) => o.user.email);
 }
 
-async function emailOwners(agencyId: string, heading: string, body: string) {
-  const mail = linkEmail({ heading, body, cta: "Open billing", url: `${appUrl()}/billing` });
+async function emailOwners(agencyId: string, heading: string, body: string, options?: { text: string; url?: string }[]) {
+  const mail = linkEmail({ heading, body, cta: "Open billing", url: `${appUrl()}/billing`, options });
   for (const to of await ownerEmails(agencyId)) {
     await sendEmail({ to, subject: heading, ...mail }).catch((e) => console.error("[usage-alert]", redactError(e)));
   }
 }
 
-/** After a Ostel AI call: email the owner once at 80% of the period's included AI. */
+const periodEnd = (ctx: AgencyContext) => resetDate(billingPeriod(ctx.agency.planRenewsAt, new Date()).end);
+
+/** After a Ostel AI call: email the owner once at 80% of the period's AI allowance. */
 export async function checkAiUsageAlerts(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
   const level = usageAlertLevel({ conversations: row.aiConversations, costMicros: row.aiCostMicros }, aiCaps(row.aiTopups, ctx.base.ai));
   if (level >= 80 && (await claimAlert(ctx.agencyId, ctx.period, "aiAlert80At"))) {
     await emailOwners(
       ctx.agencyId,
-      "80% of this month's included AI is used",
-      ctx.isBusiness
-        ? "You have used 80% of the AI included this billing period. At 100%, your own AI key takes over automatically if you've connected one; otherwise chats go to your team until the period resets or you add a top-up."
-        : "Your clients have used 80% of the AI included this billing period. At 100%, clients with their own AI key switch to it automatically; the rest hand chats to your team until the period resets or you add a top-up.",
+      "You've used 80% of this month's AI allowance",
+      `${ctx.isBusiness ? "You've" : "Your clients' chats have"} used 80% of this month's AI allowance. It starts fresh on ${periodEnd(ctx)}.
+
+${allowanceNote(ctx.base.ai.conversations)}
+
+Nothing breaks when it runs out: visitors are simply connected with your team. If you'd rather the AI keep answering, you can add a top-up or connect your own AI key at any time.`,
     );
   }
 }
 
-/** A reservation was refused: email the owner once with the top-up option. */
+/** A reservation was refused: email the owner once with three plain options. */
 export async function onAiCapReached(ctx: AgencyContext) {
   if (!(await claimAlert(ctx.agencyId, ctx.period, "aiAlert100At"))) return;
+  const reset = periodEnd(ctx);
   await emailOwners(
     ctx.agencyId,
-    "This month's included AI is used up",
-    `The included AI has reached this period's limit. ${ctx.isBusiness ? "If you've connected your own AI key it now answers; otherwise chats" : "Clients with their own AI key now use it; other chats"} go to your team (Needs human). Add an AI top-up (+5,000 conversations / +$15 of AI for $25) on the billing page, or wait for your billing date.`,
+    "This month's AI allowance is used up",
+    `${ctx.isBusiness ? "Your" : "Your clients'"} AI allowance for this month is used up. Your website chat still works: visitors now see "Let me connect you with the team", and their messages wait for you in the inbox${ctx.isBusiness ? "" : " (clients with their own AI key keep getting AI answers)"}.
+
+You have three options:`,
+    [
+      { text: "Add a top-up: +5,000 chats for $25, ready in a minute.", url: `${appUrl()}/billing#ai-allowance` },
+      { text: `Connect your own AI key${ctx.isBusiness ? "" : " in a client's workspace"}, so it answers until the allowance resets.`, url: `${appUrl()}/ai-key` },
+      { text: `Or do nothing and wait: the allowance starts fresh on ${reset}.` },
+    ],
   );
 }
 

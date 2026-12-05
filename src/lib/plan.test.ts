@@ -72,7 +72,7 @@ describe("Agency gating", () => {
     expect(canAddHostname(pro, 0)).toBe(false);
   });
   it("included AI and SMS caps", () => {
-    expect(agency).toMatchObject({ includedAiConversations: 5_000, includedAiCostMicros: 15_000_000, smsPerMonth: 300 });
+    expect(agency).toMatchObject({ includedAiConversations: 5_000, includedAiCostMicros: 20_000_000, smsPerMonth: 300 });
     expect(pro.includedAiConversations).toBe(0);
   });
 });
@@ -83,10 +83,10 @@ describe("Business gating", () => {
   it("Business includes everything in Pro", () => {
     for (const k of ["widgets", "knowledgePages", "removeBadge", "slackAlerts"] as const) expect(business[k]).toBe(pro[k]);
   });
-  it("1,500 AI conversations or $5, 100 texts, one inbox, one sending domain, one hostname", () => {
+  it("2,000 AI conversations or $8, 100 texts, one inbox, one sending domain, one hostname", () => {
     expect(business).toMatchObject({
-      includedAiConversations: 1_500,
-      includedAiCostMicros: 5_000_000,
+      includedAiConversations: 2_000,
+      includedAiCostMicros: 8_000_000,
       smsPerMonth: 100,
       emailInboxesPerClient: 1,
       sendingDomainsPerClient: 1,

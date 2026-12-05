@@ -118,3 +118,13 @@ export async function claimAlert(agencyId: string, period: string, field: "aiAle
   const { count } = await db.usageQuota.updateMany({ where: { agencyId, period, [field]: null }, data: { [field]: new Date() } });
   return count > 0;
 }
+
+/** Included-AI replies in the last hour for the burst limits: this visitor's (in this workspace) and the whole workspace's. */
+export async function aiBurstCounts(workspaceId: string, visitorId: string, now = new Date()) {
+  const since = new Date(now.getTime() - 60 * 60_000);
+  const [row] = await db.$queryRaw<{ visitor: bigint; workspace: bigint }[]>`
+    SELECT count(*) FILTER (WHERE c."visitorId" = ${visitorId}) AS visitor, count(*) AS workspace
+    FROM "Message" m JOIN "Conversation" c ON c.id = m."conversationId"
+    WHERE c."workspaceId" = ${workspaceId} AND m."platformAi" AND m.sender = 'AI' AND m."createdAt" > ${since}`;
+  return { visitorReplies: Number(row?.visitor ?? 0), workspaceReplies: Number(row?.workspace ?? 0) };
+}

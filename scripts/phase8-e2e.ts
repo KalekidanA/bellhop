@@ -39,7 +39,7 @@ async function main() {
     for (const text of ["Pay for a front desk, not a meter", "Open in an afternoon", "Four plans. All have unlimited seats.", "Is my API key safe?"])
       check(await page.getByText(text).first().isVisible(), `section: ${text}`);
     const ctas = await page.locator("[data-cta=signup]").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    check(ctas.length >= 3 && ctas.every((h) => h === `/signup?ref=${ref}`), `all ${ctas.length} signup CTAs keep ?ref=`);
+    check(ctas.length >= 3 && ctas.every((h) => h === `/signup?ref=${ref}` || /^\/signup\?plan=[A-Z]+&ref=/.test(h ?? "") && h!.endsWith(`ref=${ref}`)), `all ${ctas.length} signup CTAs keep ?ref=`);
     check((await page.context().cookies()).some((c) => c.name === "bh_ref" && c.value === ref), "bh_ref cookie stored");
     check((await page.locator('meta[property="og:image"]').getAttribute("content"))?.includes("/opengraph-image") === true, "og:image tag");
 
@@ -59,8 +59,10 @@ async function main() {
     await page.getByLabel("Password").fill("landing-pass-123");
     await page.getByLabel("Company or workspace name").fill("Landing Co");
     await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL("**/welcome");
+    await page.getByRole("button", { name: "Skip for now" }).click();
     await page.waitForURL("**/start");
-    check(true, "signup lands on the onboarding checklist");
+    check(true, "signup → welcome (skipped) → onboarding checklist");
     const ws = await db.workspace.findFirst({ where: { memberships: { some: { user: { email } } } } });
     check(ws?.referredByCode === ref, "new workspace stores referredByCode");
     check(await page.getByText("0/5").isVisible(), "checklist starts at 0/5");

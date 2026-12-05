@@ -1,5 +1,6 @@
 "use client";
 
+import { InstallGuides } from "@/components/install-guides";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/toast";
@@ -23,7 +24,7 @@ type WidgetValues = {
 const area = "w-full rounded-md border border-line bg-card px-3 py-2 text-sm placeholder:text-stone focus:border-ember focus:outline-none";
 
 const upgrade = (
-  <Link href="/billing" className="font-medium text-ember underline-offset-2 hover:underline">
+  <Link href="/billing?plan=PRO#plans" className="font-medium text-ember underline-offset-2 hover:underline">
     Upgrade to Pro
   </Link>
 );
@@ -120,7 +121,7 @@ export function WidgetEditor({
         )}
         <div id={installAnchor ? "install" : undefined} className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
           <h2 className="text-lg">Install</h2>
-          <p className="mt-1 text-sm text-stone">Paste this just before the closing &lt;/body&gt; tag on every page.</p>
+          <p className="mt-1 text-sm text-stone">Copy this one line of code into your website, just before the closing &lt;/body&gt; tag, on every page.</p>
           <pre className="mt-3 overflow-x-auto rounded-md border border-line bg-paper p-3 text-xs">{snippet}</pre>
           <Button
             type="button"
@@ -128,8 +129,9 @@ export function WidgetEditor({
             className="mt-3"
             onClick={() => (navigator.clipboard?.writeText(snippet) ?? Promise.reject()).then(() => setCopied(true), () => toast("Couldn't copy. Select the snippet and copy it by hand."))}
           >
-            {copied ? "Copied" : "Copy snippet"}
+            {copied ? "Copied" : "Copy code"}
           </Button>
+          <InstallGuides />
         </div>
 
         <form ref={formRef} action={action} onChange={(e) => push(e.currentTarget)} className="space-y-4 rounded-xl border border-line bg-card p-5">

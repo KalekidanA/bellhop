@@ -30,6 +30,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **E2E scripts** (Playwright, against the running dev server with both fakes): `npx tsx scripts/phase4-smoke.ts`, then `phase5-e2e.ts` … `phase8-e2e.ts`.
 - **Agency (Phase 10):** set `PLATFORM_OPENROUTER_KEY` (any string), `INBOUND_EMAIL_DOMAIN=in.ostel.test`, `RESEND_WEBHOOK_SECRET=whsec_<base64>` and `RESEND_API_KEY=re_test_local` in `.env`, run dev with `OSTEL_FAKE_AI_URL=… OSTEL_FAKE_RESEND_URL=http://127.0.0.1:4050`, then `npx tsx scripts/phase10-e2e.ts`.
 - **Business + founding (Phase 11):** run dev with the fake Stripe and the 7 `STRIPE_PRICE_*` vars shown at the top of `scripts/phase11-e2e.ts`, then run that script with the same vars (founding checkout, expiry, webhook confirm, plan switch, cancel, sold-out view).
+- **Onboarding (Phase 13):** `npx tsx scripts/phase13-e2e.ts` against the dev server (plan helper without JS, `?plan=` → welcome profile → checklist, AI key flow, Billing allowance; with `OSTEL_FAKE_AI_URL` also the automatic test answer). Signup is rate-limited to 5 per IP, so restart dev between runs.
 - **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
@@ -55,7 +56,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
 | `STRIPE_PRICE_AGENCY` | Agency | Price id of the $249/mo Agency price. Agency checkout appears when set. |
 | `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` | Agency | $9/mo recurring price used as a quantity add-on (one per extra client). |
-| `STRIPE_PRICE_AI_TOPUP` | Agency | $25 one-time price: +5,000 AI conversations / +$15 AI cost for the current period. |
+| `STRIPE_PRICE_AI_TOPUP` | Business, Agency | $25 one-time price: +5,000 AI conversations / +$15 AI cost for the current period (on top of the plan's AI allowance: Business 2,000 / $8, Agency 5,000 / $20). |
 | `STRIPE_PRICE_SMS_TOPUP` | Agency | $10 one-time price: +300 texts for the current period. |
 | `PLATFORM_OPENROUTER_KEY` | Agency | Ostel's own OpenRouter key for included AI (`openai/gpt-4o-mini`). Without it, Agency clients use their own keys. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Agency | SMS escalation alerts and phone verification. `TWILIO_FROM` is your E.164 number. |
