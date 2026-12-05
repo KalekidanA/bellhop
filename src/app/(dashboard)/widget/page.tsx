@@ -1,30 +1,42 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { getCurrentWorkspace } from "@/lib/auth";
+import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
+import { getPlanLimits } from "@/lib/plan";
+import { badgeShown } from "@/lib/widget-config";
+import { WidgetEditor } from "./widget-editor";
 
 export const metadata: Metadata = { title: "Widget" };
 
 export default async function WidgetPage() {
-  const { workspace } = await getCurrentWorkspace();
+  const { workspace, membership } = await getCurrentWorkspace();
   const widgets = await db.widget.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "asc" } });
+  const canRemoveBadge = getPlanLimits(workspace).removeBadge;
   return (
     <>
-      <PageHeader title="Widget" description="Customize your chat bubble and install it on your site." />
-      <div className="space-y-4">
+      <PageHeader title="Widget" description="Customize your chat bubble, preview it live, and install it on your site." />
+      <div className="space-y-10">
         {widgets.map((w) => (
-          <section key={w.id} className="rounded-xl border border-line bg-card p-5">
-            <div className="flex items-center gap-3">
-              <span className="h-4 w-4 rounded-full" style={{ backgroundColor: w.primaryColor }} aria-hidden="true" />
-              <h2 className="text-lg">{w.name}</h2>
-            </div>
-            <p className="mt-3 text-sm text-stone">Paste this before the closing &lt;/body&gt; tag:</p>
-            <pre className="mt-2 overflow-x-auto rounded-md border border-line bg-paper p-3 text-xs">
-              {`<script src="${appUrl()}/widget.js" data-key="${w.publicKey}" async></script>`}
-            </pre>
-            <p className="mt-3 text-xs text-stone">Styling and live preview arrive in a later update.</p>
-          </section>
+          <WidgetEditor
+            key={w.id}
+            snippet={`<script src="${appUrl()}/widget.js" data-key="${w.publicKey}" async></script>`}
+            canEdit={canManage(membership.role)}
+            canRemoveBadge={canRemoveBadge}
+            widget={{
+              id: w.id,
+              publicKey: w.publicKey,
+              name: w.name,
+              botName: w.botName,
+              botAvatarUrl: w.botAvatarUrl ?? "",
+              primaryColor: w.primaryColor,
+              greeting: w.greeting,
+              systemPrompt: w.systemPrompt ?? "",
+              allowedOrigins: w.allowedOrigins.join("\n"),
+              offlineEmailCapture: w.offlineEmailCapture,
+              showBadge: badgeShown(w, workspace),
+            }}
+          />
         ))}
       </div>
     </>

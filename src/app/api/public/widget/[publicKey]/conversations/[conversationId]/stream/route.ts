@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { loadPublicWidget, VISITOR_ID } from "@/lib/public-widget";
+import { loadPublicWidget, preflight, rateLimit, VISITOR_ID } from "@/lib/public-widget";
 import { listPublicMessages } from "@/lib/answer/service";
 import { realtimeReady, subscribe, type ConversationEvent } from "@/lib/realtime/bus";
 
 const HEARTBEAT_MS = 25_000;
+
+export async function OPTIONS(req: Request, ctx: { params: Promise<{ publicKey: string }> }) {
+  return preflight(req, (await ctx.params).publicKey);
+}
 
 // SSE for one conversation: replays messages after `after` / Last-Event-ID, then streams live events.
 export async function GET(req: Request, ctx: { params: Promise<{ publicKey: string; conversationId: string }> }) {
@@ -14,6 +18,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
   const url = new URL(req.url);
   const visitorId = url.searchParams.get("visitorId") ?? "";
   if (!VISITOR_ID.test(visitorId)) return NextResponse.json({ error: "Invalid visitor." }, { status: 400, headers: found.cors });
+  const limited = rateLimit(req, "stream", found.cors, visitorId);
+  if (limited) return limited;
   const convo = await db.conversation.findFirst({
     where: { id: conversationId, workspaceId: found.widget.workspaceId, visitorId },
     select: { id: true, status: true },

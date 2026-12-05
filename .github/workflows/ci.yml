@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Widget size check (< 25KB gzipped)
+        run: npm run widget
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

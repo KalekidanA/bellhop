@@ -1,8 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
-import { corsHeaders, loadPublicWidget, VISITOR_ID } from "@/lib/public-widget";
+import { loadPublicWidget, preflight, rateLimit, VISITOR_ID } from "@/lib/public-widget";
 import { generateReply, postVisitorMessage } from "@/lib/answer/service";
-import { db } from "@/lib/db";
 
 const optional = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 
@@ -18,9 +17,7 @@ const body = z.object({
 });
 
 export async function OPTIONS(req: Request, ctx: { params: Promise<{ publicKey: string }> }) {
-  const { publicKey } = await ctx.params;
-  const w = await db.widget.findUnique({ where: { publicKey }, select: { allowedOrigins: true } });
-  return new Response(null, { status: 204, headers: corsHeaders(req.headers.get("origin"), w?.allowedOrigins ?? []) });
+  return preflight(req, (await ctx.params).publicKey);
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ publicKey: string }> }) {
@@ -28,6 +25,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ publicKey: str
   const found = await loadPublicWidget(publicKey, req);
   if (found.error) return found.error;
   const parsed = body.safeParse(await req.json().catch(() => null));
+  const limited = rateLimit(req, "message", found.cors, parsed.data?.visitorId);
+  if (limited) return limited;
   if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400, headers: found.cors });
 
   const h = req.headers;

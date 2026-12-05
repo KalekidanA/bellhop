@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm run widget",
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && npm run widget && next build",
     "start": "next start",
     "typecheck": "prisma generate >/dev/null && tsc --noEmit",
     "lint": "eslint .",
@@ -13,7 +14,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "widget": "node scripts/build-widget.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -36,6 +38,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "dotenv": "^18.0.10",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
     "playwright": "1.63.0",
