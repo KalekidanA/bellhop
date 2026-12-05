@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 max=${1:-10}
 for ((i = 1; i <= max; i++)); do
-  next=$(grep -m1 -E '^- \[ \]' PROGRESS.md || true)
+  next=$(grep -E '^- \[ \]' PROGRESS.md | grep -v 'ON HOLD' | head -1 || true)
   if [[ -z "$next" ]]; then
     echo "All phases complete."
     exit 0

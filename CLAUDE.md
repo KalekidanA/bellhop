@@ -5,7 +5,7 @@ You are a senior full-stack engineer building **Bellhop**, a lean, production-re
 ## Working rules
 1. This file is the spec. `PROGRESS.md` is the checklist — update it after each phase.
 2. Build in phase order. After each phase: `npm run typecheck && npm run lint && npm test`, fix failures, `git commit -m "phase N: …"`, update PROGRESS.md (incl. "Notes for next session"), push the branch. The user is on a phone: keep messages short.
-2a. **Autopilot (no user hand-off):** never ask the user to open a new session. Run each unchecked phase in PROGRESS.md in its own fresh-context subagent: give it only "Read CLAUDE.md + PROGRESS.md, do Phase N per rule 2, return a ≤5-line summary". Then start the next unchecked phase the same way until none remain. Stop only for an irreversible decision or after 2 failed attempts at the same phase, and write the blocker at the top of PROGRESS.md. From a terminal, `scripts/autopilot.sh` does the same with one new `claude -p` session per phase.
+2a. **Autopilot (no user hand-off):** never ask the user to open a new session. Run each unchecked phase in PROGRESS.md (skip any marked ON HOLD) in its own fresh-context subagent: give it only "Read CLAUDE.md + PROGRESS.md, do Phase N per rule 2, return a ≤5-line summary". Then start the next unchecked phase the same way until none remain. Stop only for an irreversible decision or after 2 failed attempts at the same phase, and write the blocker at the top of PROGRESS.md. From a terminal, `scripts/autopilot.sh` does the same with one new `claude -p` session per phase.
 3. Sonnet for routine UI/CRUD. Opus for Phase 2 (keys/encryption/OAuth), the realtime inbox, Stripe webhooks.
 4. Don't re-read files you just wrote. Don't paste large files into chat. Don't add deps when ~30 lines will do. No boilerplate comments.
 5. Before using any external API (OpenRouter OAuth, Stripe, Resend), check its current official docs once. Don't guess endpoints.
@@ -94,16 +94,24 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `bellhop.thalorlabs.app`.
 - Final: all checks green, PROGRESS.md complete, list of manual steps for the user.
 
-### Phase 10: Business plan ($89/mo)
-- New plan **BUSINESS** at $89/mo (`STRIPE_PRICE_BUSINESS`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; upgrade/downgrade between Pro and Business through the Customer Portal.
-- `getPlanLimits` stays the single source: Business = everything in Pro, plus:
-  - **Agency / multi-client:** the paying workspace can create up to 10 client workspaces that inherit its plan (one bill). Workspace switcher in the app shell; owner keeps OWNER on each client workspace; clients can be invited to their own workspace only. Downgrade → client workspaces beyond the plan pause (same pattern as extra widgets).
-  - **Full white-label:** per-workspace brand name + logo used in the widget and in visitor/agent emails (sender display name, no "Bellhop" text), no badge or Bellhop name anywhere visitor-facing. Custom widget domain only if it can be done simply and safely; otherwise log it in DECISIONS.md and list it as a manual/future step.
-- Landing + Billing pages: three plans (Free / Pro $19 / Business $89), upgrade prompts at the new limits.
-- Tests for the new gating (client-workspace cap, white-label on/off, price-id → plan mapping).
+### Phase 10: Agency plan ($179/mo) — ON HOLD, don't build until the owner says go
+- New plan **AGENCY** at $179/mo (`STRIPE_PRICE_AGENCY`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; switch Pro ↔ Agency in the Customer Portal.
+- `getPlanLimits` stays the single source. Agency = everything in Pro, plus only low-cost extras:
+  - **Client workspaces:** 10 included, each inheriting the plan (one bill); extra clients $9/mo each via a Stripe quantity add-on (`STRIPE_PRICE_AGENCY_EXTRA_CLIENT`). Workspace switcher; agency owner is OWNER on every client; clients are invited to their own workspace only. Downgrade → clients beyond the plan pause (same pattern as extra widgets).
+  - **Full white-label:** per-workspace brand name, logo and colors in the widget and in visitor/agent emails (sender display name), no "Bellhop" text or badge anywhere visitor- or client-facing.
+  - **Custom domains:** agency's own domain for the widget script/API and a branded client dashboard login, via Cloudflare for SaaS custom hostnames (100 free, then $0.10/mo each). Domain setup page with DNS instructions + verification status.
+  - **Branded client dashboard:** clients log in at the agency's domain and see the agency's logo/colors.
+  - **Monthly client report email:** conversations, % answered by AI, escalations, top questions; agency branded, one email per client per month (no analytics dashboard).
+  - **Clone a client setup:** copy widget settings, prompt, alert channels (not knowledge or keys) into a new client.
+  - **Agency team access:** agency members can be given access to all clients or chosen ones.
+  - **Exports:** conversation transcripts + captured visitor emails as CSV per client.
+  - Priority support (manual, listed on pricing page only).
+- Not included (costly or complex): WhatsApp/voice/phone, rebilling clients through Bellhop (agencies invoice their own clients), included AI credits (BYOK stays), per-client custom email sending domains.
+- Landing + Billing pages: Free / Pro $19 / Agency $179. Upgrade prompts at the new limits.
+- Tests for the new gating (client cap + extras, white-label on/off, price-id → plan mapping, custom-hostname ownership checks).
 
 ## Env vars
-`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, RESEND_API_KEY, EMAIL_FROM`
+`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, RESEND_API_KEY, EMAIL_FROM`
 
 ## Definition of done
 New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.
