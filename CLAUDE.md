@@ -202,8 +202,40 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - Tests: TOTP verify window, backup code single use, owner enforcement after grace, step-up on sensitive actions.
 - **Also in this phase:** Agency AI allowance 5,000 → **5,500 AI credits/month** (max cost $22). Update getPlanLimits, all copy (pricing cards, "What do these mean?", FAQ, Billing, emails, landing), the Phase 13/14 numbers in this file, and the cap tests (stops exactly at 5,500).
 
+### Phase 20: Owner console (business dashboard, statements, costs + people planner)
+**Access:** `/owner`, visible and reachable only by the platform owner: user ids/emails in `OWNER_EMAILS` env, two-step login required (Phase 19), every request re-checked server-side, 404 for everyone else (don't reveal it exists). Never shown in customer/agency/client navigation or white-labeled hosts. Installable on the phone via the Phase 17 PWA (own manifest scope + start URL `/owner`). Shows totals and trends only — no reading of customers' chat contents.
+
+**Live money + growth (mobile-first, auto-refresh via SSE):**
+- MRR by plan (Free/Pro/Business/Agency + founding vs regular), extra Agency clients, top-ups, refunds; founding spots left.
+- Month-to-date income, costs and profit + margin; daily/weekly/monthly charts (simple SVG/charts, no heavy deps).
+- Growth: signups, free→paid conversions, upgrades/downgrades, cancellations with reasons, active workspaces/agencies, chats handled, AI answer rate.
+- Per customer: what they pay vs what they cost (AI, SMS, email, est. hosting share), near-cap list, unprofitable list, suspected abuse (burst-limit hits).
+- Health: error rate, failed jobs/webhook deliveries, failed payments, uptime (from /api/health + Sentry if configured), slow endpoints.
+- Feedback: in-app "Send feedback" button (all users), cancellation reason box (Billing), plus feedback/complaints list. Dogfood: Ostel's own widget on the landing page routes to an owner workspace (`OSTEL_OWN_WIDGET_KEY`).
+
+**Data sources (read-only keys pasted once on an `/owner/connections` page, stored encrypted like AI keys; each optional, with "last synced" status):**
+- Stripe: payments, fees (balance transactions), refunds, disputes — exact. Also webhooks already received.
+- Square (optional, for other income): payments + fees.
+- OpenRouter: platform key usage/credits — exact AI spend (cross-check with UsageLedger).
+- Twilio: usage records — exact SMS spend.
+- Railway: usage/estimated cost via its public API if available; otherwise a manual monthly hosting entry. Check official docs first (rule 5) and log what's possible in DECISIONS.md.
+- Hourly sync job in the worker (Phase 18), idempotent, with a manual "Sync now".
+
+**Costs you can add:** recurring (monthly/yearly, start + optional end date) and one-time costs with categories (Hosting, AI, Messaging, Email, Tools/Software, Marketing, Legal/Accounting, Contractors, Employees, Other). Pre-seed known fixed costs as editable entries (Resend Pro, Twilio number + 10DLC, Cloudflare, Sentry, uptime monitor, backup storage, Claude/Gemini subscriptions) with $0 placeholders the owner fills in.
+
+**People costs + planner (estimates, not payroll):**
+- Employees: salary or hourly × hours; employer taxes as editable settings with defaults (Social Security + Medicare 7.65%; FUTA 0.6% of first $7,000/yr; state unemployment rate + wage base entered by the owner), benefits $/mo, payroll-service fee. Contractors (1099): rate only, no employer taxes. Show "true monthly cost" per person.
+- "Can I afford this?" what-ifs: add a hypothetical hire/cost → new monthly profit, margin, break-even customers, and "customers needed to cover it" per plan (using current average profit per customer by plan). Safe payroll budget given a target margin (default 40%) and cash runway months (owner enters cash on hand). Scenarios can be saved and compared, then "make real" to add them as actual costs.
+- Clear note on every people screen: estimates only; real payroll and tax filing via a payroll service and accountant; rates are editable settings.
+
+**Monthly statements:** generated on the 1st (worker), plus live month-to-date: income (by plan, extra clients, top-ups, minus refunds/disputes), costs (by category, exact where synced, fixed entries, people), profit, margin, change vs last month. Email to owner as PDF + CSV; downloadable history; QuickBooks/Wave-friendly CSV export. Label: "Management report — not a tax document."
+
+**Owner alerts (Web Push from Phase 17 + email; each toggleable, quiet hours):** new paid customer, upgrade, cancellation (with reason), failed payment, dispute/chargeback, refund; AI spend spike (hourly platform spend > configurable threshold or > 3× trailing average), demo budget hit, burst-limit/abuse hits; error spike, health check failing, worker stalled, webhook delivery failures; new feedback/complaint. Daily summary push at a chosen time: "+3 signups, $412 income, $9 costs, 1 issue."
+
+**Tests:** owner-only access (404 for others, 2FA required), MRR/profit math incl. founding prices and refunds, people cost math (FICA, FUTA cap, state rate, contractor), what-if/break-even math, statement totals match ledger + synced data, sync idempotency, alert thresholds.
+
 ## Env vars
-`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
+`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, OWNER_EMAILS, OSTEL_OWN_WIDGET_KEY, RESEND_API_KEY, EMAIL_FROM`
 
 ## Definition of done
 New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.

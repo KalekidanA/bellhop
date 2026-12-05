@@ -19,6 +19,7 @@
 - [ ] Phase 17 — Phone inbox (PWA + push) + automatic languages
 - [ ] Phase 18 — Performance + reliability: pooling, worker process, CDN, load test, monitoring, backups
 - [ ] Phase 19 — Two-step login + Agency AI credits 5,500
+- [ ] Phase 20 — Owner console: live money/growth, all services synced, custom + people costs, affordability planner, monthly statements, owner alerts
 
 ## Manual launch steps (for you)
 1. **Database:** create Postgres 16 with pgvector (Neon: use the direct, non-pooler URL; or Railway pgvector) → `DATABASE_URL`.
