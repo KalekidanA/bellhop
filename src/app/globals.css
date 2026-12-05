@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #1f1b16;
+  --color-paper: #faf7f2;
+  --color-ember: #d9572b;
+  --color-ember-dark: #b8461f;
+  --color-amber: #e8a33d;
+  --color-moss: #3e6b4f;
+  --color-stone: #8a8178;
+  --color-line: #e6e0d6;
+  --color-card: #fffdf9;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-serif font-medium tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ember;
+  }
+}

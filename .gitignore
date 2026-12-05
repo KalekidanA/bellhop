@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+src/generated
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+coverage
+public/widget.js
