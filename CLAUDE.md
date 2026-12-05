@@ -94,24 +94,30 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `bellhop.thalorlabs.app`.
 - Final: all checks green, PROGRESS.md complete, list of manual steps for the user.
 
-### Phase 10: Agency plan ($179/mo) — ON HOLD, don't build until the owner says go
-- New plan **AGENCY** at $179/mo (`STRIPE_PRICE_AGENCY`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; switch Pro ↔ Agency in the Customer Portal.
-- `getPlanLimits` stays the single source. Agency = everything in Pro, plus only low-cost extras:
-  - **Client workspaces:** 10 included, each inheriting the plan (one bill); extra clients $9/mo each via a Stripe quantity add-on (`STRIPE_PRICE_AGENCY_EXTRA_CLIENT`). Workspace switcher; agency owner is OWNER on every client; clients are invited to their own workspace only. Downgrade → clients beyond the plan pause (same pattern as extra widgets).
+### Phase 10: Agency plan ($189/mo)
+- New plan **AGENCY** at $189/mo (`STRIPE_PRICE_AGENCY`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; switch Pro ↔ Agency in the Customer Portal.
+- `getPlanLimits` stays the single source. Agency = everything in Pro, plus:
+  - **Client workspaces:** 15 included, each inheriting the plan (one bill); extra clients $9/mo each via a Stripe quantity add-on (`STRIPE_PRICE_AGENCY_EXTRA_CLIENT`). Workspace switcher; agency owner is OWNER on every client; clients are invited to their own workspace only. Downgrade → clients beyond the plan pause (same pattern as extra widgets).
   - **Full white-label:** per-workspace brand name, logo and colors in the widget and in visitor/agent emails (sender display name), no "Bellhop" text or badge anywhere visitor- or client-facing.
-  - **Custom domains:** agency's own domain for the widget script/API and a branded client dashboard login, via Cloudflare for SaaS custom hostnames (100 free, then $0.10/mo each). Domain setup page with DNS instructions + verification status.
+  - **Custom domains:** agency's own domain for the widget script/API and a branded client dashboard login, via Cloudflare for SaaS custom hostnames (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`). Max 5 hostnames per agency. Domain setup page with DNS instructions + verification status.
   - **Branded client dashboard:** clients log in at the agency's domain and see the agency's logo/colors.
   - **Monthly client report email:** conversations, % answered by AI, escalations, top questions; agency branded, one email per client per month (no analytics dashboard).
   - **Clone a client setup:** copy widget settings, prompt, alert channels (not knowledge or keys) into a new client.
   - **Agency team access:** agency members can be given access to all clients or chosen ones.
   - **Exports:** conversation transcripts + captured visitor emails as CSV per client.
-  - Priority support (manual, listed on pricing page only).
-- Not included (costly or complex): WhatsApp/voice/phone, rebilling clients through Bellhop (agencies invoice their own clients), included AI credits (BYOK stays), per-client custom email sending domains.
-- Landing + Billing pages: Free / Pro $19 / Agency $179. Upgrade prompts at the new limits.
-- Tests for the new gating (client cap + extras, white-label on/off, price-id → plan mapping, custom-hostname ownership checks).
+- **Paid extras with HARD monthly caps (pooled per agency, reset on the billing date). Costs must never exceed these, whatever the usage:**
+  1. **Included AI ("Bellhop AI", our platform key `PLATFORM_OPENROUTER_KEY`, model `openai/gpt-4o-mini`):** up to 5,000 AI conversations OR $15.00 of actual token cost, whichever comes first. Meter real cost per call from the provider's usage response in a `UsageLedger` table (agencyId, period, kind, units, costMicros). Guards: retrieval mode only (top 6 chunks, never whole-KB mode), max ~4k input tokens and 500 output tokens per reply, max 20 AI replies per conversation. At 80% and 100%, email the agency owner. At the cap: if the client workspace has its own AI key, switch to it automatically; otherwise offer "AI top-up: +5,000 conversations / +$15 cost for $25" (`STRIPE_PRICE_AI_TOPUP`, one-time) and meanwhile hand chats to humans (NEEDS_HUMAN, reason `ai_quota`). Never exceed the cap.
+  2. **SMS escalation alerts (Twilio, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`):** 300 texts/month per agency. Over the cap → email alerts only, plus "+300 texts for $10" top-up (`STRIPE_PRICE_SMS_TOPUP`). Agent phone numbers verified by a code before use.
+  3. **Client sending domains (Resend domains API):** emails to visitors/agents sent from each client's own verified domain; max 1 domain per client workspace.
+  4. **Email channel:** one inbound support address per client workspace (Resend inbound) that lands in the same shared inbox; AI drafts answers using the same quota as (1). Max 1 inbox per client.
+  5. **15 client workspaces** (above).
+  6. **Done-for-you setup:** "Book setup" button on the Agency billing page that emails the owner (`SUPPORT_EMAIL`) — manual service, no code beyond the request form.
+- Not included: WhatsApp/voice/phone calls, rebilling clients through Bellhop, unlimited AI.
+- Landing + Billing pages: Free / Pro $19 / Agency $189, with the caps written plainly ("up to 5,000 AI conversations/month included, then your own key or a top-up"). Usage meter on the Agency billing page.
+- Tests: client cap + extras, white-label on/off, price-id → plan mapping, custom-hostname ownership checks, and **quota enforcement** (AI stops exactly at 5,000 conversations or $15, falls back to own key, top-up raises the cap once; SMS stops at 300).
 
 ## Env vars
-`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, RESEND_API_KEY, EMAIL_FROM`
+`DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
 
 ## Definition of done
 New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.
