@@ -16,7 +16,7 @@ You are a senior full-stack engineer building **Ostel**, a lean, production-read
 - **Free:** unlimited seats, 1 widget, ≤20 indexed knowledge pages, "Powered by Ostel" badge always shown, email + webhook alerts.
 - **Pro ($29/mo, Stripe; founding $21):** unlimited seats/widgets/knowledge pages, removable badge + custom branding, priority email/Slack escalation alerts.
 - **Viral loop:** free widgets show "Powered by Ostel" linking to `https://ostel.thalorlabs.app/?ref=<workspace.referralCode>`. Store `ref` on signup as `referredByCode`.
-- **Out of scope:** SSO, visual workflow builder, multi-brand permissions, analytics dashboards, mobile apps, integrations beyond Slack/webhook/email.
+- **Out of scope:** SSO, visual workflow builder, multi-brand permissions, analytics dashboards, mobile apps, integrations beyond Slack/webhook/email/public API. Mobile = installable PWA only (Phase 17), no app-store apps.
 
 ## Brand
 - **Ostel** (by Thalor Labs), `ostel.thalorlabs.app`, small doorway (arch) SVG mark.
@@ -170,6 +170,36 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - AI top-up becomes **+3,000 AI credits for $25** (max cost $12) on both plans; update the Stripe product name in README/PROGRESS.
 - Migrate existing ledger data/limits cleanly (not launched, so a simple migration is fine).
 - Tests: credit charging per conversation (1 minimum, steps at each $0.004), cap stops exactly at 2,000 / 5,000 credits, top-up adds 3,000 once per payment, no "$" or "token" text in allowance copy (except the one tokens note in "What do these mean?").
+
+### Phase 15: Beginner wins
+- **"Try it on your website" (landing page, before signup):** visitor enters a URL → we fetch up to 5 same-origin pages (sitemap/links, robots.txt respected, 10s timeout), chunk in memory (no DB rows), and open a demo chat that answers only from those pages with citations, using the platform key and the cheapest model. Hard limits: 1 demo per IP per day, 5 questions per demo, max 500 output tokens per reply, and a global daily spend cap `DEMO_DAILY_BUDGET_USD` (default 1.00) metered in the UsageLedger; when hit, show "Demo is busy, sign up free to try it on your site". Ends with a "Sign up and keep this setup" button that carries the URL into /welcome.
+- **"Questions Ostel couldn't answer":** a page listing visitor questions that ended as low_confidence / no-answer escalations, grouped by similarity (simple normalized text + FTS similarity), with counts. Each has "Add the answer": owner types the answer → saved as a TEXT knowledge source titled with the question → indexed → the question is marked resolved. Badge count in nav.
+- **Industry starters:** ~10 templates (restaurant, salon/spa, contractor/home services, online store, clinic/dental, law/accounting, real estate, fitness, education/coaching, software/SaaS, other) setting greeting, tone systemPrompt, and 3–4 quick-question buttons in the widget. Chosen from the /welcome business category, changeable on the Widget page. Widget gets quick-question buttons (keep < 25KB gzipped).
+- **Weekly summary email** (opt-out in Settings, owners/admins): chats answered by AI, sent to team, top 5 questions, top unanswered question with an "Add the answer" link. Plain language, mobile friendly. Agency: per client, white-labeled.
+- Tests: demo limits + budget cap, unanswered grouping + "add answer" creates a source and resolves, template application, weekly email content.
+
+### Phase 16: Expert tools
+- **Saved replies:** per-workspace library (title + text, variables {visitor_name}, {agent_name}); insert with "/" in the reply box. **Keyboard shortcuts** in the inbox (j/k next/prev, r reply, e resolve, a assign to me, h hand back to AI, ? shows the list).
+- **Public REST API v1** with per-workspace API keys (hashed, shown once, scoped read/write, revocable, rate-limited): list/get conversations and messages, send an agent reply, resolve/reopen, list/add knowledge sources (URL/TEXT), get usage. **Outgoing event webhooks** (reuse the HMAC `Ostel-Signature`): conversation.created, conversation.needs_human, message.created, conversation.resolved, with retries + a delivery log. Docs page at /docs/api (curl examples, Zapier/Make "Webhooks" how-to).
+- **Model choice** on own-key workspaces (any plan): pick from a short vetted list per provider plus "custom model id" for OpenRouter; show a plain note on cost/quality. Included Ostel AI stays on the default model.
+- Tests: API auth/scopes/rate limits, webhook signing + retry, saved-reply variables, model allow-list.
+
+### Phase 17: Phone inbox + languages
+- **Installable phone inbox (PWA):** manifest, icons (doorway mark), offline shell, "Add to home screen" prompt in Settings; mobile-first inbox already exists, polish tap targets. **Web Push** notifications (VAPID keys `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) for needs-human and new visitor messages, per-user toggle, works on Android and iOS 16.4+ home-screen apps. Note in Product: this replaces "mobile apps" in Out of scope (PWA only, no app stores).
+- **Automatic language matching:** detect the visitor's language from their message (and browser language as a hint); the AI answers in that language while citing the original pages; agent sees the visitor's message plus an "Auto-translate" toggle that shows an English (or agent's language) translation and can translate the agent's reply before sending (translation uses the same AI source and counts toward credits/own key). Widget UI strings localized for the top ~10 languages.
+- Tests: push subscription save/send (mocked), language detection fallback, translated reply path.
+
+### Phase 18: Performance + reliability (no bottlenecks)
+- **Connection pooling:** app queries through a pooled URL (`DATABASE_URL`, e.g. Neon/PgBouncer pooler), Prisma `directUrl` (`DIRECT_DATABASE_URL`) for migrations, and ONE dedicated direct connection per server process for LISTEN/NOTIFY fan-out (never one per SSE client). Document both URLs.
+- **Separate worker process:** crawling/indexing/emails/reports/webhook deliveries run in `npm run worker` (own Docker CMD / Railway service), not in the web process; web keeps serving chats even if a big crawl runs. Job retries with backoff, dead-letter status, per-workspace crawl concurrency.
+- **CDN + caching:** `widget.js` and static assets served with long-lived immutable cache headers and a versioned URL; document Cloudflare proxy/cache rules for ostel.thalorlabs.app. Public widget config endpoint cached briefly (e.g. 60s, purged on save).
+- **Load test:** k6 scripts in `loadtest/` for (a) 1,000 concurrent widget SSE connections with messages, (b) 200 dashboard SSE agents, (c) widget config/API bursts. Run what's possible locally, fix the first bottlenecks found (indexes, N+1 queries, heartbeat cost, memory per SSE), record results + limits in `PERFORMANCE.md`.
+- **Monitoring + backups:** `/api/health` (DB + worker heartbeat), optional Sentry (`SENTRY_DSN`) for server/client errors with key redaction, structured logs, uptime-check how-to (e.g. Better Stack/UptimeRobot free tier), daily database backup guidance + a `scripts/backup.sh` (pg_dump to S3-compatible storage, optional env) and a restore test note.
+- Tests: health endpoint, worker job retry/dead-letter, single LISTEN connection under many SSE clients.
+
+### Phase 19: Two-step login
+- TOTP two-step login (authenticator apps) for any user, **required for workspace owners on paid plans** (grace period 7 days with a banner). Setup with QR code + 10 one-time backup codes (hashed). Remember this device for 30 days (signed cookie). Recovery path: backup code, or owner email + support request. Also step-up (re-enter code) before viewing/replacing AI keys, changing billing, or creating API keys.
+- Tests: TOTP verify window, backup code single use, owner enforcement after grace, step-up on sensitive actions.
 
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
