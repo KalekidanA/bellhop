@@ -42,7 +42,14 @@ export function signupPlanNote(plan: Plan | null) {
   return `You'll start free and can upgrade to ${PLAN_LABEL[plan]} in one click after setup.`;
 }
 
-export const afterSignupPath = (plan: Plan | null) => (plan ? `/welcome?plan=${plan}` : "/welcome");
+/** Where signup lands: /welcome, carrying the picked plan and the site tried in the landing demo. */
+export function afterSignupPath(plan: Plan | null, site?: string | null) {
+  const q = new URLSearchParams();
+  if (plan) q.set("plan", plan);
+  if (site) q.set("site", site);
+  const qs = q.toString();
+  return qs ? `/welcome?${qs}` : "/welcome";
+}
 
 /** Plan order, for "already on this plan or above". */
 export const planRank = (p: Plan) => PLANS.indexOf(p);

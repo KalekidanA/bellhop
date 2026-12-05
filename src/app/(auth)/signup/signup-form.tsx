@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/ui";
 import { signup } from "../actions";
 
-export function SignupForm({ referral, plan, planNote }: { referral?: string; plan?: string | null; planNote?: string | null }) {
+export function SignupForm({ referral, plan, planNote, site }: { referral?: string; plan?: string | null; planNote?: string | null; site?: string | null }) {
   const [state, action] = useActionState(signup, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -18,6 +18,11 @@ export function SignupForm({ referral, plan, planNote }: { referral?: string; pl
           {planNote}
         </p>
       )}
+      {site && (
+        <p data-demo-site className="rounded-md border border-line bg-paper px-3 py-2 text-sm">
+          We&apos;ll keep your demo setup: Ostel will read {new URL(site).hostname} as soon as you&apos;re in.
+        </p>
+      )}
       <FormMessage state={state} />
       <Field label="Your name" name="name" autoComplete="name" required />
       <Field label="Work email" name="email" type="email" autoComplete="email" required />
@@ -25,6 +30,7 @@ export function SignupForm({ referral, plan, planNote }: { referral?: string; pl
       <Field label="Company or workspace name" name="workspace" autoComplete="organization" required />
       {referral && <input type="hidden" name="ref" value={referral} />}
       {plan && <input type="hidden" name="plan" value={plan} />}
+      {site && <input type="hidden" name="site" value={site} />}
       <SubmitButton className="w-full" pendingText="Creating account…">
         Create account
       </SubmitButton>

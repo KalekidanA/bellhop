@@ -4,12 +4,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { customHostFor } from "@/lib/agency/custom-host";
 import { DoorMark, Logo } from "@/components/logo";
-import { getDemoWidgetKey } from "@/lib/demo";
+import { getDemoWidgetKey } from "@/lib/demo/widget-key";
 import { foundingConfigured, foundingOffer } from "@/lib/billing/stripe";
 import { foundingLimit } from "@/lib/billing/founding";
 import { PLAN_LABEL, PLAN_PRICE } from "@/lib/plan";
 import { AI_TOPUP_LABEL, creditsNote } from "@/lib/pricing";
 import { PlanPrice } from "@/components/plan-price";
+import { TryDemo } from "@/components/try-demo";
+import { platformAiConfigured } from "@/lib/agency/context";
 import { PlanCard, PlanHelper, PlanTerms } from "@/components/plan-cards";
 import { parseFitAnswers, recommendPlan } from "@/lib/plan-fit";
 import type { Plan } from "@/generated/prisma/enums";
@@ -101,6 +103,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const answers = parseFitAnswers(sp);
   const fit = answers ? recommendPlan(answers) : null;
   const demoKey = await getDemoWidgetKey();
+  const demoEnabled = platformAiConfigured();
   const offer = await foundingOffer();
   const plans = ["FREE", "PRO", "BUSINESS", "AGENCY"] as const;
 
@@ -136,9 +139,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           )}
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Cta href={signup} />
+            {demoEnabled && (
+              <a href="#try" className="inline-block rounded-md border border-line bg-card px-5 py-3 text-sm font-medium hover:border-stone">
+                Try it on your website
+              </a>
+            )}
             {demoKey && <span className="text-sm text-stone">Or try the chat in the corner. It&apos;s the real thing.</span>}
           </div>
         </section>
+
+        {demoEnabled && (
+          <section id="try" aria-labelledby="try-title" className="scroll-mt-6 border-t border-line py-20">
+            <h2 id="try-title" className="text-3xl">
+              Try it on your website
+            </h2>
+            <p className="mt-3 max-w-2xl text-ink/80">
+              See how Ostel would answer your own customers, using only what your website says, with links to the page each answer came from.
+            </p>
+            <TryDemo signupHref={signup} />
+          </section>
+        )}
 
         <section aria-labelledby="compare" className="border-t border-line py-20">
           <h2 id="compare" className="text-3xl">

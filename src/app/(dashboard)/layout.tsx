@@ -7,6 +7,7 @@ import { MobileNav, SideNav } from "@/components/nav";
 import { RealtimeProvider } from "@/components/realtime";
 import { Toaster } from "@/components/toast";
 import { getCurrentWorkspace } from "@/lib/auth";
+import { unansweredCount } from "@/lib/unanswered";
 import { logout } from "../(auth)/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,7 +24,8 @@ function Mark({ brand, small }: { brand: Awaited<ReturnType<typeof loadBrand>>; 
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { workspace, user } = await getCurrentWorkspace();
-  const brand = await loadBrand(workspace.id);
+  const [brand, unanswered] = await Promise.all([loadBrand(workspace.id), unansweredCount(workspace.id)]);
+  const badges = { "/unanswered": unanswered };
   // Agency: the agency sees "Agency"; its clients and Business workspaces see a neutral "Brand & channels".
   const extra =
     workspace.plan === "AGENCY" || workspace.plan === "BUSINESS"
@@ -36,7 +38,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Mark brand={brand} />
           <span className="font-serif text-lg">{brand.name}</span>
         </Link>
-        <SideNav extra={extra} />
+        <SideNav extra={extra} badges={badges} />
         <div className="mt-auto space-y-2 border-t border-line px-2 pt-4 text-sm">
           <p className="truncate font-medium">{workspace.name}</p>
           <p className="truncate text-xs text-stone">{user.email}</p>
@@ -53,7 +55,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Mark brand={brand} small />
           <span className="font-serif">{workspace.name}</span>
         </Link>
-        <MobileNav extra={extra} />
+        <MobileNav extra={extra} badges={badges} />
       </header>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10">
         <RealtimeProvider>{children}</RealtimeProvider>

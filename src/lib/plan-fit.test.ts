@@ -48,5 +48,6 @@ describe("?plan= carried through signup", () => {
   it("goes to the welcome screen with the plan after signup", () => {
     expect(afterSignupPath("BUSINESS")).toBe("/welcome?plan=BUSINESS");
     expect(afterSignupPath(null)).toBe("/welcome");
+    expect(afterSignupPath("PRO", "https://bakery.example/")).toBe("/welcome?plan=PRO&site=https%3A%2F%2Fbakery.example%2F");
   });
 });

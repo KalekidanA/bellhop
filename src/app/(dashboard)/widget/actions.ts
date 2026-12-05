@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { canAddWidget, getPlanLimits } from "@/lib/plan";
 import { widgetPublicKey } from "@/lib/tokens";
+import { applyStarter, getStarter, parseQuickQuestions } from "@/lib/starters";
 import type { FormState } from "../../(auth)/actions";
 
 const text = (min: number, max: number, label: string) => z.string().trim().min(min, `${label} can't be empty.`).max(max, `${label} is too long.`);
@@ -24,6 +25,7 @@ const schema = z.object({
     .transform((v) => v || null),
   systemPrompt: z.string().trim().max(2000, "Tone instructions are too long.").transform((v) => v || null),
   allowedOrigins: z.string().max(5000),
+  quickQuestions: z.string().max(2000).transform(parseQuickQuestions),
   offlineEmailCapture: z.boolean(),
   showBadge: z.boolean(),
 });
@@ -48,7 +50,7 @@ function parseOrigins(raw: string): string[] | string {
 export async function updateWidget(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
   const parsed = schema.safeParse({
-    ...Object.fromEntries(["widgetId", "name", "botName", "primaryColor", "greeting", "botAvatarUrl", "systemPrompt", "allowedOrigins"].map((k) => [k, String(form.get(k) ?? "")])),
+    ...Object.fromEntries(["widgetId", "name", "botName", "primaryColor", "greeting", "botAvatarUrl", "systemPrompt", "allowedOrigins", "quickQuestions"].map((k) => [k, String(form.get(k) ?? "")])),
     offlineEmailCapture: form.get("offlineEmailCapture") === "on",
     showBadge: form.get("showBadge") === "on",
   });
@@ -84,4 +86,17 @@ export async function deleteWidget(_: FormState, form: FormData): Promise<FormSt
   if (!deleted) return { error: "Widget not found." };
   revalidatePath("/widget");
   return { ok: "Widget deleted." };
+}
+
+/** "Start from a template": sets the greeting, AI tone and quick-question buttons for an industry. */
+export async function applyStarterTemplate(_: FormState, form: FormData): Promise<FormState> {
+  const { workspace } = await requireRole("ADMIN");
+  const widgetId = z.string().min(1).max(64).safeParse(form.get("widgetId"));
+  const starter = getStarter(String(form.get("starter") ?? ""));
+  if (!widgetId.success || !starter) return { error: "Pick a template." };
+  const widget = await db.widget.findFirst({ where: { id: widgetId.data, workspaceId: workspace.id } });
+  if (!widget) return { error: "Widget not found." };
+  await db.widget.update({ where: { id: widget.id }, data: applyStarter(widget, starter, "replace") });
+  revalidatePath("/widget");
+  return { ok: `Template "${starter.label}" applied. Change anything you like below.` };
 }

@@ -3,6 +3,7 @@ import { getCurrentWorkspace } from "@/lib/auth";
 import { parsePlanParam } from "@/lib/plan-fit";
 import { AI_USE, BUSINESS_CATEGORIES, readProfile, TEAM_SIZES, VISITOR_RANGES } from "@/lib/profile";
 import { saveProfile } from "./actions";
+import { demoUrl } from "@/lib/demo/session";
 
 export const metadata: Metadata = { title: "Welcome" };
 
@@ -25,10 +26,12 @@ function Choices({ name, legend, hint, options, value }: { name: string; legend:
   );
 }
 
-export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
+export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ plan?: string; site?: string }> }) {
   const { workspace } = await getCurrentWorkspace();
   const p = readProfile(workspace.profile);
-  const plan = parsePlanParam((await searchParams).plan) ?? p.pickedPlan;
+  const sp = await searchParams;
+  const plan = parsePlanParam(sp.plan) ?? p.pickedPlan;
+  const site = sp.site ? demoUrl(sp.site) : null;
   return (
     <form action={saveProfile} className="space-y-6">
       <div>
@@ -36,6 +39,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
         <p className="mt-1 text-sm text-stone">This helps us set things up for you. Every question is optional, and you can skip this screen.</p>
       </div>
       {plan && <input type="hidden" name="plan" value={plan} />}
+      {site && <input type="hidden" name="fromDemo" value="1" />}
       <label className="block space-y-1.5">
         <span className="text-sm font-medium">Your website address</span>
         <input
@@ -43,10 +47,12 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
           inputMode="url"
           autoComplete="url"
           placeholder="yourbusiness.com"
-          defaultValue={p.website ?? ""}
+          defaultValue={site ?? p.website ?? ""}
           className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm placeholder:text-stone focus:border-ember focus:outline-none"
         />
-        <span className="block text-xs text-stone">We&apos;ll read it later so the AI can answer from your own pages.</span>
+        <span className="block text-xs text-stone">
+          {site ? "This is the site you tried in the demo. We'll start reading it as soon as you continue." : "We'll read it later so the AI can answer from your own pages."}
+        </span>
       </label>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium">What does your business do?</span>

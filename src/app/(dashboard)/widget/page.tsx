@@ -42,6 +42,8 @@ export default async function WidgetPage() {
               primaryColor: w.primaryColor,
               greeting: w.greeting,
               systemPrompt: w.systemPrompt ?? "",
+              quickQuestions: w.quickQuestions.join("\n"),
+              starter: w.starter ?? "",
               allowedOrigins: w.allowedOrigins.join("\n"),
               offlineEmailCapture: w.offlineEmailCapture,
               showBadge: badgeShown(w, workspace),

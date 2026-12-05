@@ -18,6 +18,8 @@ export type PublicWidgetConfig = {
   offlineEmailCapture: boolean;
   teamOnline: boolean;
   aiAvailable: boolean;
+  /** Tap-to-ask buttons shown under the greeting until the visitor's first message. */
+  quickQuestions: string[];
 };
 
 /** Free workspaces always show the badge, whatever the stored flag says; white-label (Agency) never does. */
@@ -42,6 +44,7 @@ export async function widgetConfig(widget: Widget & { workspace: Workspace }): P
     badgeUrl: badgeUrl(widget.workspace.referralCode),
     offlineEmailCapture: widget.offlineEmailCapture,
     teamOnline: online,
+    quickQuestions: widget.quickQuestions.slice(0, 4),
     aiAvailable: (!!cred && !cred.lastError) || (brand.whiteLabel && !!process.env.PLATFORM_OPENROUTER_KEY),
   };
 }

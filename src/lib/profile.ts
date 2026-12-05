@@ -9,6 +9,7 @@ export const BUSINESS_CATEGORIES = [
   { value: "home", label: "Home services (cleaning, repairs…)", greeting: "Hi! Tell me what you need done and I'll help with prices and booking." },
   { value: "professional", label: "Professional services (legal, accounting…)", greeting: "Hi! Ask me about our services, fees or how to get started." },
   { value: "real_estate", label: "Real estate", greeting: "Hi! Ask me about listings, viewings or selling your home." },
+  { value: "fitness", label: "Gym, fitness or yoga", greeting: "Hi! Ask me about classes, memberships or your first visit." },
   { value: "education", label: "Education, classes or coaching", greeting: "Hi! Ask me about classes, schedules or how to sign up." },
   { value: "software", label: "Software or app", greeting: "Hi! Ask me anything about the product, pricing or getting set up." },
   { value: "agency", label: "Agency running websites for clients", greeting: "Hi! Ask me about our services or how we can help your business." },

@@ -146,3 +146,10 @@ export async function testAlertChannel(_: AlertFormState, form: FormData): Promi
   }
   return { ok: "Test sent." };
 }
+
+/** Owners/admins: turn the Monday weekly summary email on or off for themselves. */
+export async function setWeeklySummary(form: FormData) {
+  const { membership } = await requireRole("ADMIN");
+  await db.membership.update({ where: { id: membership.id }, data: { weeklySummary: form.get("on") === "1" } });
+  revalidatePath("/settings");
+}

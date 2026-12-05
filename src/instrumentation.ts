@@ -9,6 +9,7 @@ export async function register() {
     import("./lib/email-channel"),
     import("./lib/agency/reports"),
   ]);
+  const weekly = await import("./lib/weekly");
   startWorker({
     ...jobHandlers,
     notify_escalation: sendEscalationAlerts,
@@ -16,6 +17,8 @@ export async function register() {
     deliver_sms: deliverSms,
     email_reply: sendEmailReply,
     client_report: reports.sendClientReport,
+    weekly_summary: weekly.sendWeeklySummary,
   });
   reports.startReportScheduler();
+  weekly.startWeeklyScheduler();
 }

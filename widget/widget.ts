@@ -82,6 +82,7 @@ function boot(script: HTMLScriptElement) {
   const minimize = h("button", { type: "button", "aria-label": "Minimize chat", textContent: "×" });
   const list = h("div", { className: "m", role: "log", "aria-live": "polite" });
   const greeting = h("div", { className: "b a" });
+  const quick = h("div", { className: "q" });
   const typing = h("div", { className: "t", hidden: true });
   const human = h("button", { type: "button", className: "h", textContent: "Talk to a human" });
   const offline = h("label", { className: "off", hidden: true }, "Nobody's around right now. Leave your email and we'll reply there.");
@@ -101,7 +102,7 @@ function boot(script: HTMLScriptElement) {
   );
   const wrap = h("div", { className: target ? "w inline" : "w" }, panel, launcher);
   root.append(h("style", { textContent: css }), wrap);
-  list.append(greeting);
+  list.append(greeting, quick);
 
   function applyConfig() {
     wrap.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(cfg.primaryColor) ? cfg.primaryColor : "#D9572B");
@@ -110,6 +111,13 @@ function boot(script: HTMLScriptElement) {
     const img = safeUrl(cfg.botAvatarUrl);
     avatar.replaceChildren(img ? h("img", { src: img, alt: "" }) : cfg.botName.slice(0, 1).toUpperCase());
     greeting.textContent = cfg.greeting;
+    quick.replaceChildren(
+      ...(cfg.quickQuestions ?? []).map((q) => {
+        const b = h("button", { type: "button", textContent: q });
+        b.onclick = () => void send(q);
+        return b;
+      }),
+    );
     footer.hidden = !cfg.showBadge;
     // White-label widgets never put our name in the visitor's DOM.
     badge.textContent = cfg.showBadge ? "Powered by Ostel" : "";
@@ -122,6 +130,7 @@ function boot(script: HTMLScriptElement) {
     cfg.offlineEmailCapture && !cfg.teamOnline && !saved.e && (!cfg.aiAvailable || HUMAN_STATUSES.includes(status));
 
   function refresh() {
+    quick.hidden = !!convId || !quick.childElementCount;
     human.hidden = HUMAN_STATUSES.includes(status);
     offline.hidden = email.hidden = !needEmail();
     email.required = !email.hidden;

@@ -9,6 +9,7 @@ import { afterTeamMessage } from "@/lib/email-channel";
 import { redactError } from "@/lib/ai/keys";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError } from "@/lib/ai/credentials";
 import { retrieve } from "@/lib/knowledge/retrieve";
+import { markUnanswered } from "@/lib/unanswered";
 import { notifyEscalation, notifyOfflineIfNobodyHere } from "@/lib/alerts";
 import { publishConversationSummary } from "@/lib/inbox";
 import { publish } from "@/lib/realtime/bus";
@@ -238,10 +239,7 @@ async function answer(conversationId: string) {
     draftId,
   );
   await afterTeamMessage(conversationId, saved.id);
-  if (platform) {
-    if (result.escalation) await escalate(conversationId, result.escalation);
-    return;
-  }
-  await clearAiError(convo.workspaceId);
-  if (result.escalation) await escalate(conversationId, result.escalation);
+  if (!platform) await clearAiError(convo.workspaceId);
+  if (result.escalation && (await escalate(conversationId, result.escalation)) && result.escalation === "low_confidence")
+    await markUnanswered(conversationId, question);
 }

@@ -33,6 +33,8 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Ostel <hello@ostel.thalorlabs.app>"),
   DEMO_WIDGET_KEY: z.string().optional(),
+  /** Landing "Try it on your website" demo: global AI spend cap per UTC day (USD, default 1.00). Read by src/lib/demo/limits.ts. */
+  DEMO_DAILY_BUDGET_USD: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

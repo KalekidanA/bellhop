@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
-import { switchWorkspace } from "./actions";
+import { setWeeklySummary, switchWorkspace } from "./actions";
 import { ProfileForm, WorkspaceForm } from "./forms";
 import { AlertChannels, NotificationSettings } from "./alerts";
 import { db } from "@/lib/db";
@@ -28,6 +28,19 @@ export default async function SettingsPage() {
           <h2 className="mb-4 text-lg">Notifications</h2>
           <NotificationSettings />
         </section>
+        {canManage(membership.role) && (
+          <section id="weekly" className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
+            <h2 className="mb-1 text-lg">Weekly summary</h2>
+            <p className="mb-4 text-sm text-stone">
+              Every Monday: how many chats the AI answered, how many went to your team, what people asked most, and one question the AI couldn&apos;t answer yet.
+            </p>
+            <form action={setWeeklySummary} className="flex flex-wrap items-center gap-3 text-sm">
+              <input type="hidden" name="on" value={membership.weeklySummary ? "0" : "1"} />
+              <span>{membership.weeklySummary ? "On: you get it by email." : "Off: you don't get it."}</span>
+              <button className="rounded-md border border-line px-3 py-1.5 hover:border-stone">{membership.weeklySummary ? "Turn off" : "Turn on"}</button>
+            </form>
+          </section>
+        )}
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-1 text-lg">Alerts</h2>
           <p className="mb-4 text-sm text-stone">Where to send escalations, low-confidence answers and messages that arrive while nobody is online.</p>

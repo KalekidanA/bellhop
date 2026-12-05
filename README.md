@@ -31,6 +31,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **Agency (Phase 10):** set `PLATFORM_OPENROUTER_KEY` (any string), `INBOUND_EMAIL_DOMAIN=in.ostel.test`, `RESEND_WEBHOOK_SECRET=whsec_<base64>` and `RESEND_API_KEY=re_test_local` in `.env`, run dev with `OSTEL_FAKE_AI_URL=… OSTEL_FAKE_RESEND_URL=http://127.0.0.1:4050`, then `npx tsx scripts/phase10-e2e.ts`.
 - **Business + founding (Phase 11):** run dev with the fake Stripe and the 7 `STRIPE_PRICE_*` vars shown at the top of `scripts/phase11-e2e.ts`, then run that script with the same vars (founding checkout, expiry, webhook confirm, plan switch, cancel, sold-out view).
 - **Onboarding (Phase 13):** `npx tsx scripts/phase13-e2e.ts` against the dev server (plan helper without JS, `?plan=` → welcome profile → checklist, AI key flow, Billing AI credits; with `OSTEL_FAKE_AI_URL` also the automatic test answer). Signup is rate-limited to 5 per IP, so restart dev between runs.
+- **Beginner wins (Phase 15):** with `PLATFORM_OPENROUTER_KEY` set (any string) and the fake AI, run `npx tsx scripts/phase15-e2e.ts` (serves a test site on :4050; landing demo → signup keeps the site → starter + quick questions → unanswered questions + Add the answer → weekly summary + opt-out). Restart dev first (signup rate limit).
 - **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
@@ -51,6 +52,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `RESEND_API_KEY` | prod | Resend API key. Without it, dev prints emails to the log; production throws. |
 | `EMAIL_FROM` | yes | Sender, e.g. `Ostel <hello@ostel.thalorlabs.app>` (domain must be verified in Resend). |
 | `DEMO_WIDGET_KEY` | no | Public key of the widget shown live on the landing page. Unset in production = no demo. |
+| `DEMO_DAILY_BUDGET_USD` | no | Landing "Try it on your website" demo: global AI spend cap per UTC day, in USD (default `1.00`). The demo uses `PLATFORM_OPENROUTER_KEY` and is hidden without it. Limits: 1 demo per IP per day, 5 questions, 500 output tokens per answer. |
 | `OSTEL_WORKER` | no | Background jobs run inside the web server; set `off` on extra replicas. |
 | `TRUSTED_IP_HEADER` | no | Header holding the real client IP, for rate limits. Default: `x-real-ip`, else the last `x-forwarded-for` hop (right for Railway, Render and Vercel). Behind Cloudflare's proxy set `cf-connecting-ip`. |
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
@@ -93,7 +95,8 @@ Add and verify the sending domain (e.g. `ostel.thalorlabs.app`) with the SPF/DKI
 3. **Twilio:** buy a number → `TWILIO_FROM`; for US numbers complete A2P 10DLC brand + campaign registration (use case: account notifications) before texts deliver.
 4. **Resend:** the domains API needs a plan that allows enough domains (one per client with a sending domain). For the email channel, enable receiving on `INBOUND_EMAIL_DOMAIN` (add the MX record Resend shows), add a webhook `APP_URL/api/email/inbound` for `email.received` → `RESEND_WEBHOOK_SECRET`.
 5. **Cloudflare for SaaS:** on the zone serving Ostel, enable Custom Hostnames, set a fallback origin (e.g. `customers.ostel.thalorlabs.app` → your app) → `CUSTOM_HOSTNAME_TARGET`; create an API token with SSL and Certificates: Edit → `CLOUDFLARE_API_TOKEN`, plus `CLOUDFLARE_ZONE_ID`. First 100 hostnames are free, then $0.10/mo each.
-6. Set `SUPPORT_EMAIL`. Re-check every assumed API shape listed in `DECISIONS.md` (Phase 10) against current docs.
+6. **Landing demo (Phase 15):** the "Try it on your website" demo spends `PLATFORM_OPENROUTER_KEY` credit, capped by `DEMO_DAILY_BUDGET_USD` (default $1/day, metered in `UsageLedger` as `DEMO_AI` under pool `demo`). Keep the OpenRouter key's own monthly limit as a backstop.
+7. Set `SUPPORT_EMAIL`. Re-check every assumed API shape listed in `DECISIONS.md` (Phase 10) against current docs.
 
 ## Deploy
 
