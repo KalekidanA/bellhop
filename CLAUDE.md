@@ -140,6 +140,29 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - Rename internal identifiers only where they show up to users or in public APIs; don't churn internal code names for their own sake.
 - Done when `grep -ri bellhop` across the repo (excluding .git, node_modules, migration history and DECISIONS history notes) returns nothing user-facing, all checks pass, and widget size still < 25KB.
 
+### Phase 13: Beginner-friendly onboarding + clearer AI allowance
+**A. AI allowance (one simple "AI allowance" per plan)**
+- Business: **2,000 AI conversations or $8.00** of token cost per month, whichever first (was 1,500 / $5). Agency: **5,000 or $20.00** (was 5,000 / $15). Same hard-cap system, never exceeded.
+- Show customers ONE number: an "AI allowance" bar = the higher of conversations-used % and cost-used %. Copy everywhere (pricing cards, Billing, 80%/100% emails, FAQ): "About 2,000 typical chats a month. Very long chats or automated/bulk use count more, so heavy use can reach the allowance sooner." Billing shows the bar plus "≈ N typical chats left" (remaining cost ÷ the workspace's average cost per conversation this month, floor 0, never above the conversation cap left).
+- When the allowance runs out the widget never errors: visitors see "Let me connect you with the team" (existing `ai_quota` hand-off), the owner gets the email with three plain options: add a top-up, connect your own AI key (link to the AI key flow), or wait until <reset date>.
+- Abuse guard for automated use: per-visitor limit of 30 AI replies/hour and per-workspace burst limit of 300 AI replies/hour on included AI (beyond that, hand to humans, log it). Doesn't apply to own-key usage.
+**B. Plan cards in plain language (landing + Billing + upgrade prompts)**
+- Each card (Free included) gets: a one-line "Best for…" in everyday words (e.g. Free: "Trying Ostel on one website, no card needed"), 4–6 benefit bullets with no jargon, and a "What do these mean?" toggle that explains terms in one sentence each (team seats, knowledge pages, AI key, badge, white-label, sending domain, custom domain, escalation texts, client workspaces).
+- A "Which plan fits me?" helper above the cards: 3 tap questions (Do you manage websites for clients? / Do you want AI included without setting anything up? / Do you need your own branding and emails?) → highlights one plan with a one-sentence why. Works without JS as a short guide.
+- The plan a visitor clicks is carried into signup (`?plan=`) and shown there, e.g. "You'll start free and can upgrade to Business in one click after setup").
+**C. Signup that learns about the customer (short, all optional except the first)**
+- After account creation, one friendly screen: website address; what the business does (pick from ~10 categories + Other); team size (just me / 2–5 / 6–20 / 20+); roughly how many website visitors per month (don't know / <1k / 1k–10k / 10k–50k / 50k+); "Do you already use an AI service like ChatGPT/OpenAI, Claude or OpenRouter?" (yes / no / not sure). Store on Workspace as `profile` JSON. Skippable.
+- Use it: prefill the knowledge step with the website; suggest a plan (e.g. 50k+ visitors or no AI account → Business; manages clients → Agency) with a gentle upgrade card; pick a starter widget greeting by business category.
+**D. Plan-aware setup checklist with "why this matters" explanations**
+- Free/Pro: Connect AI → Add your website → Make the chat look like you → Put it on your site → Invite your team.
+- Business: skip "Connect AI" (show "AI is included ✓"), add "Set up your support email" and "Send emails from your own domain" (optional).
+- Agency: add "Add your first client" and "Brand your client login"; AI included.
+- Every step gets a short plain explanation ("What this does / why it matters / how long: ~2 min") behind a "Learn more" toggle, and the install step shows copy-paste instructions for common site builders (WordPress, Wix, Squarespace, Shopify, Webflow, plain HTML).
+**E. "Do you have an AI key?" flow (Free/Pro and own-key fallback)**
+- First screen asks in plain words: "Ostel needs an AI service to write answers. Do you already have one?" → **Yes** → paste your key (OpenAI/Anthropic/OpenRouter, existing Path B) with "Where do I find my key?" help per provider. **No / not sure** → "Get one in 1 click" (existing OpenRouter OAuth): explain in two sentences that a popup lets them create a free OpenRouter account and approve Ostel, then the key is filled in automatically; mention OpenRouter needs a few dollars of credit for paid models and suggest the $5 monthly spend cap. Also offer "Skip setting up AI — get Business with AI included" link.
+- After connecting, a test question is sent automatically and the answer shown ("It works!").
+- Tests: allowance bar picks the higher %, "chats left" math, new Business/Agency caps, burst limits, plan helper mapping, `?plan=` carried through signup, checklist steps per plan, profile saved + plan suggestion rules.
+
 ## Env vars
 `DATABASE_URL, APP_URL, ENCRYPTION_KEY, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BUSINESS, STRIPE_PRICE_PRO_FOUNDING, STRIPE_PRICE_BUSINESS_FOUNDING, STRIPE_PRICE_AGENCY_FOUNDING, FOUNDING_LIMIT, STRIPE_PRICE_AGENCY, STRIPE_PRICE_AGENCY_EXTRA_CLIENT, STRIPE_PRICE_AI_TOPUP, STRIPE_PRICE_SMS_TOPUP, PLATFORM_OPENROUTER_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SUPPORT_EMAIL, RESEND_API_KEY, EMAIL_FROM`
 
