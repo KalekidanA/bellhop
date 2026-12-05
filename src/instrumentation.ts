@@ -1,6 +1,6 @@
 export async function register() {
-  // One in-process worker polls the jobs table. Set BELLHOP_WORKER=off on extra web replicas if you only want one.
-  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.BELLHOP_WORKER === "off") return;
+  // One in-process worker polls the jobs table. Set OSTEL_WORKER=off on extra web replicas if you only want one.
+  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.OSTEL_WORKER === "off") return;
   const [{ startWorker }, { jobHandlers }, { sendEscalationAlerts, deliverAlert }, { deliverSms }, { sendEmailReply }, reports] = await Promise.all([
     import("./lib/jobs"),
     import("./lib/knowledge/indexer"),

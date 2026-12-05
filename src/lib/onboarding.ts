@@ -20,7 +20,7 @@ export async function getChecklist(workspaceId: string): Promise<ChecklistStep[]
   const customized = widgets.some((w) => w.updatedAt.getTime() - w.createdAt.getTime() > 1000);
   return [
     { key: "ai", title: "Connect your AI", body: "One click with OpenRouter, or paste a key you already have.", href: "/ai-key", cta: "Connect AI", done: credential > 0 },
-    { key: "knowledge", title: "Add your website", body: "Bellhop reads your pages so answers come from your own words.", href: "/knowledge", cta: "Add website", done: sources > 0 },
+    { key: "knowledge", title: "Add your website", body: "Ostel reads your pages so answers come from your own words.", href: "/knowledge", cta: "Add website", done: sources > 0 },
     { key: "widget", title: "Customize the widget", body: "Pick a color, a name and a greeting that sound like you.", href: "/widget", cta: "Customize", done: customized },
     { key: "install", title: "Install the snippet", body: "Paste one script tag before </body>. Done when the first visitor writes in.", href: "/widget#install", cta: "Get snippet", done: installed > 0 },
     { key: "team", title: "Invite your team", body: "Seats are unlimited, so bring everyone who answers customers.", href: "/team", cta: "Invite", done: members > 1 || invites > 0 },

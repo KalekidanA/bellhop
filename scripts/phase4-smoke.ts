@@ -1,5 +1,5 @@
 // End-to-end check of the public message + SSE routes against a running dev server
-// started with BELLHOP_FAKE_AI_URL (see scripts/fake-ai.mjs). Usage: npx tsx scripts/phase4-smoke.ts
+// started with OSTEL_FAKE_AI_URL (see scripts/fake-ai.mjs). Usage: npx tsx scripts/phase4-smoke.ts
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";

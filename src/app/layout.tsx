@@ -6,10 +6,10 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", dis
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Bellhop — your website's front desk", template: "%s · Bellhop" },
+  title: { default: "Ostel — your website's front desk", template: "%s · Ostel" },
   description: "AI + live chat for your website. $29/mo flat, unlimited seats, unlimited AI answers.",
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
-  icons: { icon: "/bell.svg" },
+  icons: { icon: "/ostel.svg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -31,9 +31,9 @@ export async function queueDueReports(now = new Date()) {
 }
 
 export function startReportScheduler() {
-  const g = globalThis as unknown as { bellhopReports?: boolean };
-  if (g.bellhopReports) return;
-  g.bellhopReports = true;
+  const g = globalThis as unknown as { ostelReports?: boolean };
+  if (g.ostelReports) return;
+  g.ostelReports = true;
   const run = () => queueDueReports().catch((e) => console.error("[reports]", redactError(e)));
   setTimeout(run, 60_000).unref();
   setInterval(run, 60 * 60_000).unref();

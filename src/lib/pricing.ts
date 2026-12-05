@@ -2,7 +2,7 @@ import { PLAN_PRICE, type PaidPlan } from "@/lib/plan";
 
 /** Plan copy shared by the landing and billing pages. Order everywhere: Free / Pro / Business / Agency. */
 export const PLAN_FEATURES: Record<"FREE" | PaidPlan, string[]> = {
-  FREE: ["Unlimited seats", "1 widget", "Up to 20 knowledge pages", "Unlimited AI answers on your key", "Email + webhook alerts", "“Powered by Bellhop” badge"],
+  FREE: ["Unlimited seats", "1 widget", "Up to 20 knowledge pages", "Unlimited AI answers on your key", "Email + webhook alerts", "“Powered by Ostel” badge"],
   PRO: ["Unlimited seats", "Unlimited widgets", "Unlimited knowledge pages", "Unlimited AI answers on your key", "Remove the badge, custom branding", "Slack + priority email alerts"],
   BUSINESS: [
     "Everything in Pro",

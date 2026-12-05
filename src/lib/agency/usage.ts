@@ -21,7 +21,7 @@ export async function quotaRow(agencyId: string, period: string) {
 export type AiReservation = { ok: true; ledgerId: string; newConversation: boolean } | { ok: false };
 
 /**
- * Reserves the worst-case cost of one Bellhop AI reply (and one conversation the first time this
+ * Reserves the worst-case cost of one Ostel AI reply (and one conversation the first time this
  * conversation is answered this period). Refused, nothing changes.
  */
 export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number; base: AiAllowance }): Promise<AiReservation> {

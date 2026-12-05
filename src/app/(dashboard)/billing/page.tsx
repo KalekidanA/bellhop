@@ -67,7 +67,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     ["Seats", "Unlimited", ""],
     ["Widgets", cap(limits.widgets), `${widgets} in use`],
     ["Knowledge pages", cap(limits.knowledgePages), `${pages._sum.pageCount ?? 0} indexed`],
-    ["Remove “Powered by Bellhop”", limits.removeBadge ? "Yes" : "No", ""],
+    ["Remove “Powered by Ostel”", limits.removeBadge ? "Yes" : "No", ""],
     ["Slack alerts", limits.slackAlerts ? "Yes" : "No", ""],
     ...(isAgency ? ([["Client workspaces", String(clientLimit(limits, workspace.agencyExtraClients)), `${clients} in use`]] as [string, string, string][]) : []),
     ...(extras
@@ -120,7 +120,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 : `Renews on ${day(workspace.planRenewsAt)}.`
               : pro
                 ? "Active."
-                : "1 widget, 20 knowledge pages and the Bellhop badge. Unlimited seats and AI answers."}
+                : "1 widget, 20 knowledge pages and the Ostel badge. Unlimited seats and AI answers."}
             {workspace.founding && pro && " Your founding price is locked for as long as this subscription stays active, including plan switches."}
           </p>
 

@@ -6,7 +6,7 @@ import { priceIds } from "./webhook";
 
 /** Minimal Stripe REST client (form-encoded POST, no SDK). */
 function apiBase() {
-  const fake = process.env.BELLHOP_FAKE_STRIPE_URL;
+  const fake = process.env.OSTEL_FAKE_STRIPE_URL;
   return fake && env().NODE_ENV !== "production" ? fake.replace(/\/$/, "") : "https://api.stripe.com/v1";
 }
 

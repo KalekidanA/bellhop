@@ -13,7 +13,7 @@ export default function RootError({ error, reset }: { error: Error & { digest?: 
           Try again
         </button>
         <Link href="/" className="self-center underline underline-offset-2">
-          Back to Bellhop
+          Back to Ostel
         </Link>
       </div>
     </main>

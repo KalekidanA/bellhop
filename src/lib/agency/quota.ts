@@ -51,7 +51,7 @@ function cutBytes(s: string, max: number) {
 }
 
 /**
- * Fits a Bellhop AI request into the input budget: newest question first (capped), then up to 6
+ * Fits a Ostel AI request into the input budget: newest question first (capped), then up to 6
  * retrieved chunks, then older turns newest-first. `promptBytes` is exact for what is sent.
  */
 export function trimForPlatform<C extends ContextChunk>(opts: { system: (chunks: C[]) => string; chunks: C[]; messages: ChatMessage[] }) {
@@ -83,7 +83,7 @@ export function trimForPlatform<C extends ContextChunk>(opts: { system: (chunks:
 
 export type AiRoute = "platform" | "own" | "ai_quota";
 
-/** Which key answers: Bellhop AI while the agency has quota, then the client's own key, else a human. */
+/** Which key answers: Ostel AI while the agency has quota, then the client's own key, else a human. */
 export function chooseAiRoute(o: {
   agencyActive: boolean;
   platformConfigured: boolean;

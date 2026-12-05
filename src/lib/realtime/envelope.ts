@@ -2,7 +2,7 @@ import type { ConversationEvent, ConversationSummary, InboxEvent } from "./event
 
 // Wire format on the Postgres channel. NOTIFY payloads must stay under 8000 bytes, so a message
 // event that's too big travels as a reference ({ref}) and the receiver loads it from the DB.
-export const CHANNEL = "bellhop_events";
+export const CHANNEL = "ostel_events";
 export const MAX_PAYLOAD_BYTES = 7900;
 
 export type Envelope =

@@ -11,7 +11,7 @@ export async function getDemoWidgetKey(): Promise<string | null> {
   if (DEMO_WIDGET_KEY) return DEMO_WIDGET_KEY;
   if (NODE_ENV === "production") return null;
   const widget = await db.widget.findFirst({
-    where: { workspace: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } } },
+    where: { workspace: { memberships: { some: { user: { email: "demo@ostel.dev" } } } } },
     orderBy: { createdAt: "asc" },
     select: { publicKey: true },
   });

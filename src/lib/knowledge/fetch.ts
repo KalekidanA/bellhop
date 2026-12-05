@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-export const USER_AGENT = "BellhopBot/1.0 (+https://bellhop.thalorlabs.app)";
+export const USER_AGENT = "OstelBot/1.0 (+https://ostel.thalorlabs.app)";
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 

@@ -75,7 +75,7 @@ describe("trimForPlatform", () => {
 
 describe("chooseAiRoute", () => {
   const base = { agencyActive: true, platformConfigured: true, platformReplies: 0, hasOwnKey: false };
-  it("uses Bellhop AI while the agency has quota", () => {
+  it("uses Ostel AI while the agency has quota", () => {
     expect(chooseAiRoute({ ...base, quota: "ok" })).toBe("platform");
   });
   it("falls back to the client's own key at the cap", () => {
@@ -84,7 +84,7 @@ describe("chooseAiRoute", () => {
   it("hands to a human (ai_quota) at the cap without an own key", () => {
     expect(chooseAiRoute({ ...base, quota: "exhausted" })).toBe("ai_quota");
   });
-  it("stops Bellhop AI after 20 replies in one conversation", () => {
+  it("stops Ostel AI after 20 replies in one conversation", () => {
     expect(chooseAiRoute({ ...base, platformReplies: 20, quota: "ok" })).toBe("ai_quota");
     expect(chooseAiRoute({ ...base, platformReplies: 20, quota: "ok", hasOwnKey: true })).toBe("own");
     expect(chooseAiRoute({ ...base, platformReplies: 19, quota: "ok" })).toBe("platform");

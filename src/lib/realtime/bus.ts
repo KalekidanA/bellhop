@@ -23,8 +23,8 @@ type State = {
   inbox: Promise<unknown>;
 };
 
-const g = globalThis as unknown as { bellhopRealtime?: State };
-const state = (g.bellhopRealtime ??= {
+const g = globalThis as unknown as { ostelRealtime?: State };
+const state = (g.ostelRealtime ??= {
   listener: null,
   listening: null,
   publisher: null,

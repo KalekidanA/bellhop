@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 type Toast = { id: number; text: string; kind: "error" | "ok" };
-const EVENT = "bellhop:toast";
+const EVENT = "ostel:toast";
 let nextId = 1;
 
 /** Show a short message in the corner. Call from any client component. */

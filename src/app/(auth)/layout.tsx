@@ -3,10 +3,10 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { BrandLogo, brandStyle } from "@/components/logo";
 import { customHostFor } from "@/lib/agency/custom-host";
-import { BELLHOP_BRAND } from "@/lib/agency/brand";
+import { OSTEL_BRAND } from "@/lib/agency/brand";
 
 async function hostBrand() {
-  return (await customHostFor((await headers()).get("host")))?.brand ?? BELLHOP_BRAND;
+  return (await customHostFor((await headers()).get("host")))?.brand ?? OSTEL_BRAND;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

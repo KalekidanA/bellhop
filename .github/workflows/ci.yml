@@ -10,11 +10,11 @@ jobs:
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: bellhop
+          POSTGRES_DB: ostel
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bellhop
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ostel
       APP_URL: http://localhost:3000
       SESSION_SECRET: ci-session-secret-not-for-production
     steps:

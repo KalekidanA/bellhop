@@ -21,7 +21,7 @@ const until = async (fn: () => Promise<boolean>, ms = 15000) => {
 
 async function main() {
   const seed = await db.workspace.findFirstOrThrow({
-    where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } },
+    where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } },
     include: { widgets: { orderBy: { createdAt: "asc" }, take: 1 } },
   });
   // Other E2E scripts lock the seed widget to their host pages; the demo must run on the app's own origin.
@@ -53,7 +53,7 @@ async function main() {
     await page.locator("[data-cta=signup]").first().click();
     await page.waitForURL(`**/signup?ref=${ref}`);
     check(true, "CTA lands on /signup?ref=");
-    const email = `landing-${Date.now()}@bellhop.dev`;
+    const email = `landing-${Date.now()}@ostel.dev`;
     await page.getByLabel("Your name").fill("Landing Tester");
     await page.getByLabel("Work email").fill(email);
     await page.getByLabel("Password").fill("landing-pass-123");

@@ -1,5 +1,5 @@
 // Fake OpenAI-compatible provider for local tests. Run: node scripts/fake-ai.mjs [port]
-// then start the app with BELLHOP_FAKE_AI_URL=http://127.0.0.1:<port>/v1 (ignored in production).
+// then start the app with OSTEL_FAKE_AI_URL=http://127.0.0.1:<port>/v1 (ignored in production).
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? 4010);

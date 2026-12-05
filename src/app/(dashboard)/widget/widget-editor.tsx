@@ -58,7 +58,7 @@ export function WidgetEditor({
   canRemoveBadge,
   canDelete,
   paused,
-  brand = { name: "Bellhop", whiteLabel: false },
+  brand = { name: "Ostel", whiteLabel: false },
 }: {
   widget: WidgetValues;
   snippet: string;
@@ -73,7 +73,7 @@ export function WidgetEditor({
   const [color, setColor] = useState(widget.primaryColor);
   const [copied, setCopied] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const previewId = `bellhop-preview-${widget.id}`;
+  const previewId = `ostel-preview-${widget.id}`;
 
   // Mount the real widget.js inside the preview box; unsaved settings are pushed to it as events.
   useEffect(() => {
@@ -86,7 +86,7 @@ export function WidgetEditor({
     document.body.append(s);
     return () => {
       s.remove();
-      window.dispatchEvent(new CustomEvent("bellhop:unmount", { detail: `#${previewId}` }));
+      window.dispatchEvent(new CustomEvent("ostel:unmount", { detail: `#${previewId}` }));
     };
   }, [widget.publicKey, previewId]);
 
@@ -98,7 +98,7 @@ export function WidgetEditor({
   function push(form: HTMLFormElement) {
     const f = new FormData(form);
     window.dispatchEvent(
-      new CustomEvent("bellhop:config", {
+      new CustomEvent("ostel:config", {
         detail: {
           botName: String(f.get("botName") || brand.name),
           botAvatarUrl: String(f.get("botAvatarUrl") || "") || null,
@@ -170,7 +170,7 @@ export function WidgetEditor({
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
                 <span>
-                  Show &ldquo;Powered by Bellhop&rdquo;
+                  Show &ldquo;Powered by Ostel&rdquo;
                   {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
                 </span>
               </label>

@@ -41,8 +41,8 @@ export class RateLimiter {
   }
 }
 
-const g = globalThis as unknown as { bellhopLimiters?: Map<string, RateLimiter> };
-const limiters = (g.bellhopLimiters ??= new Map());
+const g = globalThis as unknown as { ostelLimiters?: Map<string, RateLimiter> };
+const limiters = (g.ostelLimiters ??= new Map());
 
 /** Process-wide limiter by name (survives dev hot reloads). */
 export function namedLimiter(name: string, [capacity, perSecond]: [number, number]) {

@@ -6,8 +6,8 @@ import { hashPassword, referralCode, widgetPublicKey } from "../src/lib/tokens";
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
-  const email = "demo@bellhop.dev";
-  const password = "bellhop-demo";
+  const email = "demo@ostel.dev";
+  const password = "ostel-demo";
   if (await db.user.findUnique({ where: { email } })) {
     console.info(`Seed already applied. Log in as ${email} / ${password}`);
     return;
@@ -16,7 +16,7 @@ async function main() {
     data: { email, name: "Demo Owner", passwordHash: await hashPassword(password), emailVerified: new Date() },
   });
   const agent = await db.user.create({
-    data: { email: "agent@bellhop.dev", name: "Demo Agent", passwordHash: await hashPassword(password) },
+    data: { email: "agent@ostel.dev", name: "Demo Agent", passwordHash: await hashPassword(password) },
   });
   const ws = await db.workspace.create({
     data: {

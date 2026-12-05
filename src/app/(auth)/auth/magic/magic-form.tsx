@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/ui";
 import { consumeMagicLink } from "../../actions";
 
-export function MagicForm({ token, brandName = "Bellhop" }: { token: string; brandName?: string }) {
+export function MagicForm({ token, brandName = "Ostel" }: { token: string; brandName?: string }) {
   const [state, action] = useActionState(consumeMagicLink, undefined);
   return (
     <form action={action} className="space-y-4">

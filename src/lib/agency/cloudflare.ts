@@ -1,8 +1,8 @@
 import { env } from "@/lib/env";
 
-/** Cloudflare for SaaS custom hostnames. Dev/test: BELLHOP_FAKE_CLOUDFLARE_URL points it at a fake server. */
+/** Cloudflare for SaaS custom hostnames. Dev/test: OSTEL_FAKE_CLOUDFLARE_URL points it at a fake server. */
 const base = () =>
-  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_CLOUDFLARE_URL?.replace(/\/$/, "")) || "https://api.cloudflare.com/client/v4";
+  (process.env.NODE_ENV !== "production" && process.env.OSTEL_FAKE_CLOUDFLARE_URL?.replace(/\/$/, "")) || "https://api.cloudflare.com/client/v4";
 
 export const cloudflareConfigured = () => !!(env().CLOUDFLARE_API_TOKEN && env().CLOUDFLARE_ZONE_ID);
 export class CloudflareError extends Error {}

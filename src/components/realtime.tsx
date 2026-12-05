@@ -44,7 +44,7 @@ export function playChime() {
 function alertUser(title: string, body: string, conversationId: string, open: (href: string) => void) {
   if (pref(PREF_SOUND)) playChime();
   if (!pref(PREF_NOTIFY) || typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const n = new Notification(title, { body, tag: conversationId, icon: "/bell.svg" });
+  const n = new Notification(title, { body, tag: conversationId, icon: "/ostel.svg" });
   n.onclick = () => {
     window.focus();
     open(`/inbox?c=${conversationId}`);

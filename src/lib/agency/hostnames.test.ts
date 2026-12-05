@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hostServesWorkspace, normalizeHostname, ownsHostname } from "./hostnames";
 
-const APP = "bellhop.thalorlabs.app";
+const APP = "ostel.thalorlabs.app";
 
 describe("normalizeHostname", () => {
   it("accepts and normalises real hostnames", () => {

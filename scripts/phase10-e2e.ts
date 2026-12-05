@@ -1,6 +1,6 @@
 // Agency E2E against a running dev server. Start:
 //   node scripts/fake-ai.mjs 4010
-//   BELLHOP_FAKE_AI_URL=http://127.0.0.1:4010/v1 BELLHOP_FAKE_RESEND_URL=http://127.0.0.1:4050 npm run dev
+//   OSTEL_FAKE_AI_URL=http://127.0.0.1:4010/v1 OSTEL_FAKE_RESEND_URL=http://127.0.0.1:4050 npm run dev
 // with PLATFORM_OPENROUTER_KEY, INBOUND_EMAIL_DOMAIN and RESEND_WEBHOOK_SECRET in .env. Then: npx tsx scripts/phase10-e2e.ts
 import "dotenv/config";
 import { createHmac, randomBytes } from "node:crypto";
@@ -77,7 +77,7 @@ async function main() {
     const r1 = await say(pk, `v_${rand()}aaaa`, "Do you ship to Canada?");
     check(r1.aiWillAnswer, "AI will answer");
     const ai = await waitFor(() => db.message.findFirst({ where: { conversationId: r1.conversationId, sender: "AI" } }));
-    check(!!ai?.platformAi, "answered with Bellhop AI (platform key)");
+    check(!!ai?.platformAi, "answered with Ostel AI (platform key)");
     const last = (await (await fetch("http://127.0.0.1:4010/last")).json()) as { max_tokens: number; model: string; usage?: { include: boolean }; provider?: { max_price?: unknown }; authorization: string };
     check(last.max_tokens === 500 && last.model === "openai/gpt-4o-mini", "platform call: 500 output tokens, gpt-4o-mini");
     check(!!last.usage?.include && !!last.provider?.max_price, "platform call asks for usage cost and sets max_price");

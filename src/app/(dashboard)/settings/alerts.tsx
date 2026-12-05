@@ -96,7 +96,7 @@ export function AlertChannels({ channels, manage, slackAllowed }: { channels: Ch
             name="target"
             type={kind === "EMAIL" ? "email" : "url"}
             required
-            hint={kind === "WEBHOOK" ? "We POST JSON signed with HMAC-SHA256 in the Bellhop-Signature header." : undefined}
+            hint={kind === "WEBHOOK" ? "We POST JSON signed with HMAC-SHA256 in the Ostel-Signature header." : undefined}
           />
           <fieldset className="flex flex-wrap gap-4 text-sm">
             <legend className="mb-1.5 text-sm font-medium">Send on</legend>

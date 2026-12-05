@@ -31,11 +31,11 @@ export const escape = (s: string) =>
 
 /** Dev/test only: point Resend calls at a local fake server. */
 export const resendBase = () =>
-  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_RESEND_URL?.replace(/\/$/, "")) || "https://api.resend.com";
+  (process.env.NODE_ENV !== "production" && process.env.OSTEL_FAKE_RESEND_URL?.replace(/\/$/, "")) || "https://api.resend.com";
 
-/** `brand` (white-label) replaces our footer and button color; null keeps Bellhop's. */
+/** `brand` (white-label) replaces our footer and button color; null keeps Ostel's. */
 export function linkEmail(opts: { heading: string; body: string; cta: string; url: string; brand?: { name: string; color: string } | null }) {
-  const footer = opts.brand ? opts.brand.name : "Bellhop by Thalor Labs";
+  const footer = opts.brand ? opts.brand.name : "Ostel by Thalor Labs";
   const color = opts.brand?.color ?? "#D9572B";
   const text = `${opts.heading}\n\n${opts.body}\n\n${opts.cta}: ${opts.url}\n\n— ${footer}`;
   const html = `<div style="font-family:Georgia,serif;background:#FAF7F2;padding:32px;color:#1F1B16">

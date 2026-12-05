@@ -8,7 +8,7 @@ Disallow: /admin
 Allow: /admin/help
 Disallow: /*.pdf$
 
-User-agent: BellhopBot
+User-agent: OstelBot
 User-agent: other
 Disallow: /private
 

@@ -24,7 +24,7 @@ const OPENAI_COMPAT_BASE: Record<Exclude<AiProvider, "ANTHROPIC">, string> = {
 
 export // Dev/test only: point OpenAI-compatible calls at a local fake provider.
 const compatBase = (provider: AiProvider) =>
-  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_AI_URL) ||
+  (process.env.NODE_ENV !== "production" && process.env.OSTEL_FAKE_AI_URL) ||
   OPENAI_COMPAT_BASE[provider as keyof typeof OPENAI_COMPAT_BASE];
 
 export class AiProviderError extends Error {
@@ -47,8 +47,8 @@ async function providerFetch(url: string, init: RequestInit) {
 function compatHeaders(cred: ProviderCredential) {
   const headers: Record<string, string> = { Authorization: `Bearer ${cred.apiKey}`, "Content-Type": "application/json" };
   if (cred.provider === "OPENROUTER") {
-    headers["HTTP-Referer"] = process.env.APP_URL ?? "https://bellhop.thalorlabs.app";
-    headers["X-Title"] = "Bellhop";
+    headers["HTTP-Referer"] = process.env.APP_URL ?? "https://ostel.thalorlabs.app";
+    headers["X-Title"] = "Ostel";
   }
   return headers;
 }

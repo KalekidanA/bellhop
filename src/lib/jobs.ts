@@ -56,12 +56,12 @@ export async function runJob(job: JobRow, handlers: Record<string, Handler>) {
   }
 }
 
-const state = globalThis as unknown as { bellhopWorker?: boolean };
+const state = globalThis as unknown as { ostelWorker?: boolean };
 
 /** Polls the jobs table in this process. Safe to call more than once. */
 export function startWorker(handlers: Record<string, Handler>, pollMs = 2000) {
-  if (state.bellhopWorker) return;
-  state.bellhopWorker = true;
+  if (state.ostelWorker) return;
+  state.ostelWorker = true;
   let busy = false;
   const tick = async () => {
     if (busy) return;

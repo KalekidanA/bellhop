@@ -201,9 +201,9 @@ export default async function AgencyPage() {
             title="Brand"
             description={
               isAgency
-                ? "Shown to clients and their visitors instead of Bellhop. Clients use this unless they set their own."
+                ? "Shown to clients and their visitors instead of Ostel. Clients use this unless they set their own."
                 : agency.isBusiness
-                  ? "Shown to your visitors and team instead of Bellhop."
+                  ? "Shown to your visitors and team instead of Ostel."
                   : "Leave blank to use the agency's brand."
             }
           >

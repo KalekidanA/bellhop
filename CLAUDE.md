@@ -1,6 +1,6 @@
-# Bellhop by Thalor Labs — Project Spec
+# Ostel by Thalor Labs — Project Spec
 
-You are a senior full-stack engineer building **Bellhop**, a lean, production-ready alternative to Intercom/Drift. Work autonomously through the phases below. Don't ask questions unless a decision is irreversible; otherwise pick the simplest sound option, log it in `DECISIONS.md`, and keep going.
+You are a senior full-stack engineer building **Ostel**, a lean, production-ready alternative to Intercom/Drift. Work autonomously through the phases below. Don't ask questions unless a decision is irreversible; otherwise pick the simplest sound option, log it in `DECISIONS.md`, and keep going.
 
 ## Working rules
 1. This file is the spec. `PROGRESS.md` is the checklist — update it after each phase.
@@ -13,13 +13,13 @@ You are a senior full-stack engineer building **Bellhop**, a lean, production-re
 
 ## Product
 - **Positioning:** flat price, unlimited seats, unlimited AI + live chat resolutions. Plans: Free / Pro **$29** / Business **$89** / Agency **$249** (see Phase 11; founding-member prices $21 / $72 / $199). BYOK AI key on Free/Pro, so our AI cost there is $0.
-- **Free:** unlimited seats, 1 widget, ≤20 indexed knowledge pages, "Powered by Bellhop" badge always shown, email + webhook alerts.
+- **Free:** unlimited seats, 1 widget, ≤20 indexed knowledge pages, "Powered by Ostel" badge always shown, email + webhook alerts.
 - **Pro ($29/mo, Stripe; founding $21):** unlimited seats/widgets/knowledge pages, removable badge + custom branding, priority email/Slack escalation alerts.
-- **Viral loop:** free widgets show "Powered by Bellhop" linking to `https://bellhop.thalorlabs.app/?ref=<workspace.referralCode>`. Store `ref` on signup as `referredByCode`.
+- **Viral loop:** free widgets show "Powered by Ostel" linking to `https://ostel.thalorlabs.app/?ref=<workspace.referralCode>`. Store `ref` on signup as `referredByCode`.
 - **Out of scope:** SSO, visual workflow builder, multi-brand permissions, analytics dashboards, mobile apps, integrations beyond Slack/webhook/email.
 
 ## Brand
-- **Bellhop** (by Thalor Labs), `bellhop.thalorlabs.app`, small bell SVG mark.
+- **Ostel** (by Thalor Labs), `ostel.thalorlabs.app`, small doorway (arch) SVG mark.
 - Palette: Ink `#1F1B16` text, Paper `#FAF7F2` bg, Ember `#D9572B` primary/widget default, Amber `#E8A33D` Needs Human, Moss `#3E6B4F` Resolved, Stone `#8A8178` muted/borders.
 - Calm, warm, hand-made. Serif headings (Fraunces), sans UI (Inter). Generous whitespace, thin borders, no gradients, no glassmorphism, no generic "AI" visuals. Mobile-responsive dashboard.
 
@@ -73,11 +73,11 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 - Alerts on escalation/low-confidence/offline: email (Resend) + signed webhook (HMAC-SHA256 header) all plans; Slack incoming webhook Pro only.
 
 ### Phase 6: Embeddable widget (`/widget.js`)
-- Separate tiny build (esbuild, vanilla TS), **< 25KB gzipped**, size check in CI. Install: `<script src="https://bellhop.thalorlabs.app/widget.js" data-key="PUBLIC_KEY" async></script>`.
+- Separate tiny build (esbuild, vanilla TS), **< 25KB gzipped**, size check in CI. Install: `<script src="https://ostel.thalorlabs.app/widget.js" data-key="PUBLIC_KEY" async></script>`.
 - Shadow DOM: launcher, panel, greeting, bot name/avatar, primary color, streaming, citation links, "Talk to a human", offline email capture when no agent online and AI unavailable.
 - Anonymous `visitorId` in localStorage (try/catch), resume on reload. Sends page URL + referrer.
 - Public API: validate `publicKey` + `allowedOrigins`, rate limit per IP + visitor (token bucket), CORS locked to allowed origins. Key never exposed.
-- Footer "Powered by Bellhop" with `?ref=`; server forces it on for Free.
+- Footer "Powered by Ostel" with `?ref=`; server forces it on for Free.
 - Widget settings page with live preview + install snippet.
 
 ### Phase 7: Billing + plan gating
@@ -91,14 +91,14 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 
 ### Phase 9: Ship
 - Security pass: membership authz on every route, input validation, rate limits, CSRF on mutations, secure cookies, no key leakage (grep logs + client bundles for `sk-`).
-- `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `bellhop.thalorlabs.app`.
+- `README.md`: local setup, every env var, Neon/Postgres + pgvector, Stripe product/price/webhook, OpenRouter callback URL, Resend domain, deploy (Docker + Railway or Vercel Pro), Cloudflare DNS for `ostel.thalorlabs.app`.
 - Final: all checks green, PROGRESS.md complete, list of manual steps for the user.
 
 ### Phase 10: Agency plan ($189/mo)
 - New plan **AGENCY** at $189/mo (`STRIPE_PRICE_AGENCY`), above Pro. Checkout for either plan; webhook maps the Stripe price id → plan; switch Pro ↔ Agency in the Customer Portal.
 - `getPlanLimits` stays the single source. Agency = everything in Pro, plus:
   - **Client workspaces:** 15 included, each inheriting the plan (one bill); extra clients $9/mo each via a Stripe quantity add-on (`STRIPE_PRICE_AGENCY_EXTRA_CLIENT`). Workspace switcher; agency owner is OWNER on every client; clients are invited to their own workspace only. Downgrade → clients beyond the plan pause (same pattern as extra widgets).
-  - **Full white-label:** per-workspace brand name, logo and colors in the widget and in visitor/agent emails (sender display name), no "Bellhop" text or badge anywhere visitor- or client-facing.
+  - **Full white-label:** per-workspace brand name, logo and colors in the widget and in visitor/agent emails (sender display name), no "Ostel" text or badge anywhere visitor- or client-facing.
   - **Custom domains:** agency's own domain for the widget script/API and a branded client dashboard login, via Cloudflare for SaaS custom hostnames (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`). Max 5 hostnames per agency. Domain setup page with DNS instructions + verification status.
   - **Branded client dashboard:** clients log in at the agency's domain and see the agency's logo/colors.
   - **Monthly client report email:** conversations, % answered by AI, escalations, top questions; agency branded, one email per client per month (no analytics dashboard).
@@ -106,23 +106,23 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
   - **Agency team access:** agency members can be given access to all clients or chosen ones.
   - **Exports:** conversation transcripts + captured visitor emails as CSV per client.
 - **Paid extras with HARD monthly caps (pooled per agency, reset on the billing date). Costs must never exceed these, whatever the usage:**
-  1. **Included AI ("Bellhop AI", our platform key `PLATFORM_OPENROUTER_KEY`, model `openai/gpt-4o-mini`):** up to 5,000 AI conversations OR $15.00 of actual token cost, whichever comes first. Meter real cost per call from the provider's usage response in a `UsageLedger` table (agencyId, period, kind, units, costMicros). Guards: retrieval mode only (top 6 chunks, never whole-KB mode), max ~4k input tokens and 500 output tokens per reply, max 20 AI replies per conversation. At 80% and 100%, email the agency owner. At the cap: if the client workspace has its own AI key, switch to it automatically; otherwise offer "AI top-up: +5,000 conversations / +$15 cost for $25" (`STRIPE_PRICE_AI_TOPUP`, one-time) and meanwhile hand chats to humans (NEEDS_HUMAN, reason `ai_quota`). Never exceed the cap.
+  1. **Included AI ("Ostel AI", our platform key `PLATFORM_OPENROUTER_KEY`, model `openai/gpt-4o-mini`):** up to 5,000 AI conversations OR $15.00 of actual token cost, whichever comes first. Meter real cost per call from the provider's usage response in a `UsageLedger` table (agencyId, period, kind, units, costMicros). Guards: retrieval mode only (top 6 chunks, never whole-KB mode), max ~4k input tokens and 500 output tokens per reply, max 20 AI replies per conversation. At 80% and 100%, email the agency owner. At the cap: if the client workspace has its own AI key, switch to it automatically; otherwise offer "AI top-up: +5,000 conversations / +$15 cost for $25" (`STRIPE_PRICE_AI_TOPUP`, one-time) and meanwhile hand chats to humans (NEEDS_HUMAN, reason `ai_quota`). Never exceed the cap.
   2. **SMS escalation alerts (Twilio, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`):** 300 texts/month per agency. Over the cap → email alerts only, plus "+300 texts for $10" top-up (`STRIPE_PRICE_SMS_TOPUP`). Agent phone numbers verified by a code before use.
   3. **Client sending domains (Resend domains API):** emails to visitors/agents sent from each client's own verified domain; max 1 domain per client workspace.
   4. **Email channel:** one inbound support address per client workspace (Resend inbound) that lands in the same shared inbox; AI drafts answers using the same quota as (1). Max 1 inbox per client.
   5. **15 client workspaces** (above).
   6. **Done-for-you setup:** "Book setup" button on the Agency billing page that emails the owner (`SUPPORT_EMAIL`) — manual service, no code beyond the request form.
-- Not included: WhatsApp/voice/phone calls, rebilling clients through Bellhop, unlimited AI.
+- Not included: WhatsApp/voice/phone calls, rebilling clients through Ostel, unlimited AI.
 - Landing + Billing pages: Free / Pro $19 / Agency $189, with the caps written plainly ("up to 5,000 AI conversations/month included, then your own key or a top-up"). Usage meter on the Agency billing page.
 - Tests: client cap + extras, white-label on/off, price-id → plan mapping, custom-hostname ownership checks, and **quota enforcement** (AI stops exactly at 5,000 conversations or $15, falls back to own key, top-up raises the cap once; SMS stops at 300).
 
 ### Phase 11: Pricing update — Business tier + founding members
 - **Prices:** Pro $29/mo, new **Business** $89/mo, Agency $249/mo (was $189). Update `getPlanLimits`, the landing page (hero line becomes "$29/mo flat, unlimited seats, unlimited AI answers"; comparison table; FAQ), Billing page, emails, README and Phase 10 copy. Order everywhere: Free / Pro / Business / Agency.
 - **Business ($89, `STRIPE_PRICE_BUSINESS`)** = everything in Pro, plus capped extras reusing the Phase 10 quota system (pooled per workspace, reset on the billing date, never exceeded):
-  - Included Bellhop AI, no key needed: up to **1,500 AI conversations or $5.00 of token cost**, whichever first; same guards, 80/100% emails, own-key fallback and AI top-up as Agency.
+  - Included Ostel AI, no key needed: up to **1,500 AI conversations or $5.00 of token cost**, whichever first; same guards, 80/100% emails, own-key fallback and AI top-up as Agency.
   - **100 SMS** escalation alerts/month (same top-up).
   - Email channel: **1** inbound support address. Sending from **1** verified own domain.
-  - Full white-label for that one business (no Bellhop name visitor-facing). Custom domain for the widget: **1** hostname.
+  - Full white-label for that one business (no Ostel name visitor-facing). Custom domain for the widget: **1** hostname.
   - Monthly report email, CSV exports, "Book setup" button.
   - No client workspaces (that stays Agency-only).
 - **Founding members:** the first **100 paying workspaces in total** (any paid plan) get founding prices **locked for as long as their subscription stays active**: Pro $21, Business $72, Agency $199 (`STRIPE_PRICE_PRO_FOUNDING`, `STRIPE_PRICE_BUSINESS_FOUNDING`, `STRIPE_PRICE_AGENCY_FOUNDING`, plus `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` unchanged).
@@ -147,5 +147,5 @@ Scaffold, Prisma schema + migrations (incl. pgvector/tsvector SQL), auth (signup
 New user signs up, connects AI in one click, indexes their site, pastes the script tag, gets cited AI answers. Visitor escalates to a human who is alerted and replies live from the inbox. Free limits + badge enforced. Pro checkout unlocks everything. Typecheck, lint, tests, widget size check all pass.
 
 ## Dev environment notes
-- Local Postgres 16 + pgvector: `service postgresql start`; DB `bellhop`, user/pass `postgres/postgres`.
+- Local Postgres 16 + pgvector: `service postgresql start`; DB `ostel`, user/pass `postgres/postgres`.
 - See `DECISIONS.md` for choices made along the way.

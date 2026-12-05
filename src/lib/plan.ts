@@ -9,7 +9,7 @@ export type PlanLimits = {
   clientWorkspaces: number;
   whiteLabel: boolean;
   customHostnames: number;
-  /** Bellhop-paid AI per billing period, pooled per agency (0 = BYOK only). */
+  /** Ostel-paid AI per billing period, pooled per agency (0 = BYOK only). */
   includedAiConversations: number;
   includedAiCostMicros: number;
   smsPerMonth: number;
@@ -67,7 +67,7 @@ export const PLAN_PRICE: Record<PaidPlan, { regular: number; founding: number }>
   AGENCY: { regular: 249, founding: 199 },
 };
 
-/** Plans with Bellhop-paid extras (included AI, texts, white-label, own domains, reports, exports, setup). */
+/** Plans with Ostel-paid extras (included AI, texts, white-label, own domains, reports, exports, setup). */
 export const hasIncludedExtras = (plan: Plan) => getPlanLimits({ plan }).includedAiConversations > 0;
 
 // The one place plan gating reads from. `plan` is kept in sync with Stripe by the billing webhook

@@ -144,7 +144,7 @@ async function post(url: string, body: string, headers: Record<string, string>) 
     body,
     redirect: "manual",
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    headers: { "content-type": "application/json", "user-agent": "Bellhop-Webhooks/1.0", ...headers },
+    headers: { "content-type": "application/json", "user-agent": "Ostel-Webhooks/1.0", ...headers },
   });
   await res.body?.cancel();
   if (res.status < 200 || res.status >= 300) throw new Error(`${new URL(url).host} responded ${res.status}.`);
@@ -153,7 +153,7 @@ async function post(url: string, body: string, headers: Record<string, string>) 
 export async function sendWebhook(channel: Pick<AlertChannel, "id" | "target" | "secret">, body: string, type: string, eventId: string) {
   if (!channel.secret) throw new Error("Webhook has no signing secret.");
   const secret = openString(channel.secret, webhookSecretAad(channel.id));
-  await post(channel.target, body, { [SIGNATURE_HEADER]: signWebhook(secret, body), "Bellhop-Event": type, "Bellhop-Delivery": eventId });
+  await post(channel.target, body, { [SIGNATURE_HEADER]: signWebhook(secret, body), "Ostel-Event": type, "Ostel-Delivery": eventId });
 }
 
 export async function sendSlack(url: string, text: string) {

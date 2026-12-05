@@ -5,7 +5,7 @@ import type { Widget, Workspace } from "@/generated/prisma/client";
 import { widgetBranding } from "@/lib/agency/brand";
 import { loadBrand } from "@/lib/agency/branding";
 
-export const BADGE_URL = "https://bellhop.thalorlabs.app/";
+export const BADGE_URL = "https://ostel.thalorlabs.app/";
 
 /** What the embed script needs. Shape shared with widget/widget.ts (WidgetConfig). */
 export type PublicWidgetConfig = {

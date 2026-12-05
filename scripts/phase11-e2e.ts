@@ -3,7 +3,7 @@
 //   STRIPE_SECRET_KEY=sk_test_fake_local STRIPE_WEBHOOK_SECRET=whsec_local_e2e STRIPE_PRICE_PRO=p_pro \
 //   STRIPE_PRICE_BUSINESS=p_biz STRIPE_PRICE_AGENCY=p_ag STRIPE_PRICE_PRO_FOUNDING=p_pro_f \
 //   STRIPE_PRICE_BUSINESS_FOUNDING=p_biz_f STRIPE_PRICE_AGENCY_FOUNDING=p_ag_f \
-//   BELLHOP_FAKE_STRIPE_URL=http://127.0.0.1:4040 npm run dev
+//   OSTEL_FAKE_STRIPE_URL=http://127.0.0.1:4040 npm run dev
 //   (same STRIPE_* vars) npx tsx scripts/phase11-e2e.ts
 import "dotenv/config";
 import { createServer } from "node:http";
@@ -57,8 +57,8 @@ const spotsLeft = async () => LIMIT - ((await db.foundingCounter.findUnique({ wh
 
 async function login(page: Page) {
   await page.goto(`${base}/login`);
-  await page.getByLabel("Email").fill("demo@bellhop.dev");
-  await page.getByLabel("Password").fill("bellhop-demo");
+  await page.getByLabel("Email").fill("demo@ostel.dev");
+  await page.getByLabel("Password").fill("ostel-demo");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL(/\/inbox/);
 }
@@ -75,7 +75,7 @@ async function reset(wsId: string) {
 }
 
 async function main() {
-  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } } });
+  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } } });
   await reset(ws.id);
   const browser = await chromium.launch();
   const page = await browser.newPage();

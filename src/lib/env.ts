@@ -27,11 +27,11 @@ const schema = z.object({
   /** CNAME target clients point their custom hostnames at (Cloudflare for SaaS fallback origin). */
   CUSTOM_HOSTNAME_TARGET: z.string().optional(),
   SUPPORT_EMAIL: z.string().optional(),
-  /** Domain receiving the email channel (Resend inbound), e.g. in.bellhop.thalorlabs.app. */
+  /** Domain receiving the email channel (Resend inbound), e.g. in.ostel.thalorlabs.app. */
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("Bellhop <hello@bellhop.thalorlabs.app>"),
+  EMAIL_FROM: z.string().default("Ostel <hello@ostel.thalorlabs.app>"),
   DEMO_WIDGET_KEY: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });

@@ -40,7 +40,7 @@ export async function olderClients(agencyId: string, client: { id: string; creat
 }
 
 /**
- * The usage pool a workspace draws Bellhop-paid extras from: its agency (or itself, if it is the
+ * The usage pool a workspace draws Ostel-paid extras from: its agency (or itself, if it is the
  * agency) while on Agency, or itself while on Business. Null on Free/Pro.
  */
 export async function agencyContextFor(workspaceId: string, now = new Date()): Promise<AgencyContext | null> {
@@ -68,7 +68,7 @@ export async function agencyContextFor(workspaceId: string, now = new Date()): P
 
 export const platformAiConfigured = () => !!env().PLATFORM_OPENROUTER_KEY;
 
-/** Bellhop's own OpenRouter key, pinned to the cheap model. Server-side only. */
+/** Ostel's own OpenRouter key, pinned to the cheap model. Server-side only. */
 export function platformCredential(): ProviderCredential {
   const apiKey = env().PLATFORM_OPENROUTER_KEY;
   if (!apiKey) throw new Error("PLATFORM_OPENROUTER_KEY is not set.");
@@ -93,7 +93,7 @@ async function emailOwners(agencyId: string, heading: string, body: string) {
   }
 }
 
-/** After a Bellhop AI call: email the owner once at 80% of the period's included AI. */
+/** After a Ostel AI call: email the owner once at 80% of the period's included AI. */
 export async function checkAiUsageAlerts(ctx: AgencyContext) {
   const row = await quotaRow(ctx.agencyId, ctx.period);
   const level = usageAlertLevel({ conversations: row.aiConversations, costMicros: row.aiCostMicros }, aiCaps(row.aiTopups, ctx.base.ai));

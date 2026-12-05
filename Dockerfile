@@ -11,6 +11,7 @@ COPY . .
 RUN npm run build
 
 FROM node:22-alpine AS run
+LABEL org.opencontainers.image.title="Ostel" org.opencontainers.image.vendor="Thalor Labs" org.opencontainers.image.url="https://ostel.thalorlabs.app"
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build /app/.next/standalone ./

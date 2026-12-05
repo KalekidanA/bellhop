@@ -3,7 +3,7 @@ import Script from "next/script";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { customHostFor } from "@/lib/agency/custom-host";
-import { BellMark, Logo } from "@/components/logo";
+import { DoorMark, Logo } from "@/components/logo";
 import { getDemoWidgetKey } from "@/lib/demo";
 import { foundingConfigured, foundingOffer } from "@/lib/billing/stripe";
 import { foundingLimit } from "@/lib/billing/founding";
@@ -12,14 +12,14 @@ import { PLAN_BLURB, PLAN_FEATURES } from "@/lib/pricing";
 import { PlanPrice } from "@/components/plan-price";
 
 export const metadata: Metadata = {
-  title: { absolute: "Bellhop — your website's front desk" },
+  title: { absolute: "Ostel — your website's front desk" },
   description: "AI answers from your own site, plus live chat with your team. $29/mo flat, unlimited seats, unlimited AI answers. Bring your own AI key.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Bellhop — your website's front desk",
+    title: "Ostel — your website's front desk",
     description: "$29/mo flat. Unlimited seats, unlimited AI answers, and a real human when it matters.",
     url: "/",
-    siteName: "Bellhop",
+    siteName: "Ostel",
     type: "website",
   },
   twitter: { card: "summary_large_image" },
@@ -29,7 +29,7 @@ const REF = /^[a-z0-9]{4,32}$/i;
 
 const steps = [
   { title: "Connect your AI", body: "One click with OpenRouter, or paste an OpenAI, Anthropic or OpenRouter key. Set a monthly spend cap if you like." },
-  { title: "Point it at your site", body: "Bellhop reads your pages, docs and PDFs. Answers come from your words, with links to the source." },
+  { title: "Point it at your site", body: "Ostel reads your pages, docs and PDFs. Answers come from your words, with links to the source." },
   { title: "Paste one line", body: "Drop the script tag on your site. The AI answers, and anything it can't handle comes to your team's inbox, live." },
 ];
 
@@ -37,7 +37,7 @@ const steps = [
 const faq = [
   {
     q: "What does “bring your own key” mean?",
-    a: "Bellhop uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $29 with unlimited answers. On Business and Agency, AI is included up to a hard monthly cap, so you don't need a key at all.",
+    a: "Ostel uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $29 with unlimited answers. On Business and Agency, AI is included up to a hard monthly cap, so you don't need a key at all.",
   },
   {
     q: "Is my API key safe?",
@@ -123,7 +123,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         <section className="py-20 sm:py-28">
           <h1 className="max-w-3xl text-4xl leading-tight sm:text-6xl">Your website&apos;s front desk.</h1>
           <p className="mt-6 max-w-xl text-lg text-ink/80">
-            $29/mo flat, unlimited seats, unlimited AI answers. Bellhop answers visitors from your own pages and hands the tricky ones to a real
+            $29/mo flat, unlimited seats, unlimited AI answers. Ostel answers visitors from your own pages and hands the tricky ones to a real
             person on your team.
           </p>
           {offer && foundingConfigured("PRO") && (
@@ -151,7 +151,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
                 <tr className="border-b border-line text-stone">
                   <th className="p-4 font-normal" />
                   <th className="p-4 font-normal">Intercom</th>
-                  <th className="p-4 font-medium text-ink">Bellhop Pro</th>
+                  <th className="p-4 font-medium text-ink">Ostel Pro</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -267,8 +267,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         </section>
 
         <section className="border-t border-line py-24 text-center">
-          <BellMark className="mx-auto h-10 w-10" />
-          <h2 className="mt-6 text-3xl sm:text-4xl">Ring the bell.</h2>
+          <DoorMark className="mx-auto h-10 w-10" />
+          <h2 className="mt-6 text-3xl sm:text-4xl">Come on in.</h2>
           <p className="mt-3 text-ink/80">Free forever for one widget. No card needed.</p>
           <div className="mt-8">
             <Cta href={signup} />
@@ -277,8 +277,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
       </main>
 
       <footer className="flex flex-col gap-2 border-t border-line py-8 text-xs text-stone sm:flex-row sm:justify-between">
-        <span>Bellhop by Thalor Labs</span>
-        <span>bellhop.thalorlabs.app</span>
+        <span>Ostel by Thalor Labs</span>
+        <span>ostel.thalorlabs.app</span>
       </footer>
 
       {demoKey && <Script src="/widget.js" data-key={demoKey} strategy="afterInteractive" />}

@@ -16,9 +16,9 @@ export async function mailIdentity(workspaceId: string) {
     loadBrand(workspaceId),
     db.sendingDomain.findUnique({ where: { workspaceId }, select: { domain: true, status: true } }),
   ]);
-  const bellhopFrom = env().EMAIL_FROM;
-  const address = brand.whiteLabel && domain?.status === "verified" ? `notifications@${domain.domain}` : bareAddress(bellhopFrom);
-  return { brand, from: senderFor(brand, address, bellhopFrom), emailBrand: brand.whiteLabel ? { name: brand.name, color: brand.color } : null };
+  const ostelFrom = env().EMAIL_FROM;
+  const address = brand.whiteLabel && domain?.status === "verified" ? `notifications@${domain.domain}` : bareAddress(ostelFrom);
+  return { brand, from: senderFor(brand, address, ostelFrom), emailBrand: brand.whiteLabel ? { name: brand.name, color: brand.color } : null };
 }
 
 export const inboundAddress = (token: string | null) => {

@@ -1,8 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-// Stripe-style signature: `Bellhop-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
+// Stripe-style signature: `Ostel-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
 // The timestamp is signed too, so receivers can reject replays outside a tolerance window.
-export const SIGNATURE_HEADER = "Bellhop-Signature";
+export const SIGNATURE_HEADER = "Ostel-Signature";
 export const DEFAULT_TOLERANCE_SECONDS = 300;
 
 export const newWebhookSecret = () => `whsec_${randomBytes(32).toString("base64url")}`;

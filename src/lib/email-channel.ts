@@ -32,7 +32,7 @@ export async function sendEmailReply({ messageId = "" }: Record<string, string>)
     from,
     replyTo,
     subject: replySubject(c.emailSubject),
-    text: emailBrand ? text : `${text}\n\n— Sent with Bellhop`,
+    text: emailBrand ? text : `${text}\n\n— Sent with Ostel`,
     html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;white-space:pre-wrap">${escape(text)}</div>`,
     ...(c.emailMessageId && { headers: { "In-Reply-To": c.emailMessageId, References: c.emailMessageId } }),
   });

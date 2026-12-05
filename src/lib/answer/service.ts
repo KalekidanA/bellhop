@@ -121,8 +121,8 @@ export async function postVisitorMessage(widget: { id: string | null; workspaceI
 }
 
 // One answer at a time per conversation, so quick double messages don't race.
-const g = globalThis as unknown as { bellhopAnswering?: Map<string, Promise<void>> };
-const answering = (g.bellhopAnswering ??= new Map<string, Promise<void>>());
+const g = globalThis as unknown as { ostelAnswering?: Map<string, Promise<void>> };
+const answering = (g.ostelAnswering ??= new Map<string, Promise<void>>());
 
 export function generateReply(conversationId: string) {
   const prev = answering.get(conversationId) ?? Promise.resolve();
@@ -142,7 +142,7 @@ async function answer(conversationId: string) {
   for (let i = history.length - 1; i >= 0 && history[i]!.sender === "VISITOR"; i--) trailing.unshift(history[i]!.content);
   const question = trailing.join("\n");
 
-  // Which key answers: Bellhop AI (Business/Agency, metered against hard caps) → the workspace's own key → a human.
+  // Which key answers: Ostel AI (Business/Agency, metered against hard caps) → the workspace's own key → a human.
   const agency = await agencyContextFor(convo.workspaceId);
   const platformReplies = agency ? await db.message.count({ where: { conversationId, platformAi: true } }) : 0;
   const routeInput = { agencyActive: !!agency?.active, platformConfigured: platformAiConfigured(), platformReplies };
@@ -176,7 +176,7 @@ async function answer(conversationId: string) {
     throw err;
   }
 
-  // Bellhop AI: always top-6 retrieval, ~4k input tokens, 500 output tokens.
+  // Ostel AI: always top-6 retrieval, ~4k input tokens, 500 output tokens.
   const { chunks: found } = await retrieve(convo.workspaceId, question, { searchOnly: platform });
   const botName = convo.widget?.botName ?? "Assistant";
   const systemFor = (c: typeof found) => buildSystemPrompt({ botName, chunks: c, widgetPrompt: convo.widget?.systemPrompt });

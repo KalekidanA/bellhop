@@ -143,7 +143,7 @@ model Workspace {
   /// Agency only: paid extra client seats (Stripe quantity add-on) and that subscription item's id.
   agencyExtraClients   Int               @default(0)
   agencyExtraItemId    String?
-  /// White-label (Agency): shown instead of "Bellhop" to visitors and clients. Clients fall back to their agency's.
+  /// White-label (Agency): shown instead of "Ostel" to visitors and clients. Clients fall back to their agency's.
   brandName            String?
   brandLogoUrl         String?
   brandColor           String?
@@ -244,7 +244,7 @@ model Widget {
   publicKey           String         @unique
   name                String         @default("Website")
   primaryColor        String         @default("#D9572B")
-  botName             String         @default("Bellhop")
+  botName             String         @default("Ostel")
   botAvatarUrl        String?
   greeting            String         @default("Hi! How can we help today?")
   offlineEmailCapture Boolean        @default(true)
@@ -348,7 +348,7 @@ model Message {
   model            String?
   promptTokens     Int?
   completionTokens Int?
-  /// Answered with Bellhop's platform key (counts against the Agency's included AI).
+  /// Answered with Ostel's platform key (counts against the Agency's included AI).
   platformAi       Boolean       @default(false)
   createdAt        DateTime      @default(now())
   conversation     Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)

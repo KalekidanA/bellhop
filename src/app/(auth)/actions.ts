@@ -91,7 +91,7 @@ export async function requestMagicLink(_: FormState, form: FormData): Promise<Fo
     const host = (await headers()).get("host");
     const custom = await customHostFor(host);
     const base = custom && host ? `https://${host.toLowerCase()}` : appUrl();
-    const brandName = custom?.brand.name ?? "Bellhop";
+    const brandName = custom?.brand.name ?? "Ostel";
     const url = `${base}/auth/magic?token=${token}`;
     await sendEmail({
       to: user.email,

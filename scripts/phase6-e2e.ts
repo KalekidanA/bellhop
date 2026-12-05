@@ -1,5 +1,5 @@
 // Phase 6 browser check: the embeddable widget on a third-party page, against a dev server started with
-// BELLHOP_FAKE_AI_URL. Usage: node scripts/fake-ai.mjs 4010 & BELLHOP_FAKE_AI_URL=… npm run dev & npx tsx scripts/phase6-e2e.ts
+// OSTEL_FAKE_AI_URL. Usage: node scripts/fake-ai.mjs 4010 & OSTEL_FAKE_AI_URL=… npm run dev & npx tsx scripts/phase6-e2e.ts
 import "dotenv/config";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
@@ -32,8 +32,8 @@ const sites = [4030, 4031].map((port) =>
 
 async function login(page: Page) {
   await page.goto(`${base}/login`);
-  await page.getByLabel("Email").fill("demo@bellhop.dev");
-  await page.getByLabel("Password").fill("bellhop-demo");
+  await page.getByLabel("Email").fill("demo@ostel.dev");
+  await page.getByLabel("Password").fill("ostel-demo");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL(/\/inbox/);
 }
@@ -45,7 +45,7 @@ async function setKey(workspaceId: string) {
 }
 
 async function main() {
-  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } } });
+  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } } });
   const widget = await db.widget.findFirstOrThrow({ where: { workspaceId: ws.id }, orderBy: { createdAt: "asc" } });
   publicKey = widget.publicKey;
   const original = { allowedOrigins: widget.allowedOrigins, showBadge: widget.showBadge, botName: widget.botName, primaryColor: widget.primaryColor };
@@ -75,12 +75,12 @@ async function main() {
   await site.goto(`${SITE}/pricing`, { referer: "https://google.com/" });
   const launcher = site.getByRole("button", { name: "Open chat" });
   check(await until(() => launcher.isVisible()), "launcher renders on a third-party page");
-  check((await site.locator("[data-bellhop]").evaluate((el) => !!el.shadowRoot)) === true, "widget lives in a shadow root");
+  check((await site.locator("[data-ostel]").evaluate((el) => !!el.shadowRoot)) === true, "widget lives in a shadow root");
   await launcher.click();
   const panel = site.getByRole("dialog", { name: widget.botName });
   check(await panel.getByText(widget.greeting).isVisible(), "greeting shown");
-  const badge = panel.getByRole("link", { name: "Powered by Bellhop" });
-  check((await badge.getAttribute("href")) === `https://bellhop.thalorlabs.app/?ref=${ws.referralCode}`, "badge forced on for Free, with ?ref=");
+  const badge = panel.getByRole("link", { name: "Powered by Ostel" });
+  check((await badge.getAttribute("href")) === `https://ostel.thalorlabs.app/?ref=${ws.referralCode}`, "badge forced on for Free, with ?ref=");
 
   await panel.getByLabel("Message").fill("Do you ship abroad?");
   await panel.getByRole("button", { name: "Send", exact: true }).click();
@@ -115,7 +115,7 @@ async function main() {
   await panel2.getByRole("button", { name: "Minimize chat" }).click();
   await agent.getByLabel("Reply").fill("Anything else?");
   await agent.getByRole("button", { name: "Send", exact: true }).click();
-  check(await until(() => site.locator("[data-bellhop] .dot").isVisible()), "unread dot while minimized");
+  check(await until(() => site.locator("[data-ostel] .dot").isVisible()), "unread dot while minimized");
 
   // Origin lock: another site can't use the widget.
   const other = await vctx.newPage();
@@ -169,12 +169,12 @@ async function main() {
   const admin = await context.newPage();
   await login(admin);
   await admin.goto(`${base}/widget`);
-  const preview = admin.locator("[id^=bellhop-preview-]");
+  const preview = admin.locator("[id^=ostel-preview-]");
   const pdialog = preview.getByRole("dialog");
   check(await until(() => pdialog.isVisible()), "live preview mounts the real widget");
   await admin.getByLabel("Bot name").fill("Penny");
   check(await until(async () => (await pdialog.getAttribute("aria-label")) === "Penny"), "preview updates as you type");
-  check(await admin.getByLabel(/Show .Powered by Bellhop/).isDisabled(), "badge toggle locked on Free");
+  check(await admin.getByLabel(/Show .Powered by Ostel/).isDisabled(), "badge toggle locked on Free");
   await admin.getByLabel("Primary color", { exact: true }).fill("#3E6B4F");
   await admin.getByRole("button", { name: "Save widget" }).click();
   check(await until(() => admin.getByText("Widget saved.").isVisible()), "settings saved");

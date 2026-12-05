@@ -1,4 +1,4 @@
-// Bellhop embed: <script src="…/widget.js" data-key="PUBLIC_KEY" async></script>
+// Ostel embed: <script src="…/widget.js" data-key="PUBLIC_KEY" async></script>
 // Built by scripts/build-widget.mjs into public/widget.js (must stay < 25KB gzipped).
 import type { ConversationEvent, PublicMessage } from "../src/lib/realtime/events";
 import type { PublicWidgetConfig } from "../src/lib/widget-config";
@@ -43,19 +43,19 @@ function boot(script: HTMLScriptElement) {
   const preview = script.hasAttribute("data-preview");
   const target = script.dataset.target ? document.querySelector<HTMLElement>(script.dataset.target) : null;
   // One widget per page (per preview box in the dashboard), even if the snippet is pasted twice.
-  const win = window as unknown as { __bellhop?: DOMStringMap };
-  const owner: DOMStringMap = target ? target.dataset : (win.__bellhop ??= {});
-  if (!/^[\w-]{4,80}$/.test(key) || owner.bellhop) return;
-  owner.bellhop = "1";
+  const win = window as unknown as { __ostel?: DOMStringMap };
+  const owner: DOMStringMap = target ? target.dataset : (win.__ostel ??= {});
+  if (!/^[\w-]{4,80}$/.test(key) || owner.ostel) return;
+  owner.ostel = "1";
 
   const api = `${new URL(script.src, location.href).origin}/api/public/widget/${encodeURIComponent(key)}`;
 
-  let visitorId = store.get("bellhop:vid") ?? "";
+  let visitorId = store.get("ostel:vid") ?? "";
   if (!ID_RE.test(visitorId)) {
     visitorId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    store.set("bellhop:vid", visitorId);
+    store.set("ostel:vid", visitorId);
   }
-  const stateKey = `bellhop:${key}`;
+  const stateKey = `ostel:${key}`;
   let saved: Saved = {};
   try {
     saved = JSON.parse(store.get(stateKey) ?? "{}") ?? {};
@@ -75,7 +75,7 @@ function boot(script: HTMLScriptElement) {
   const loadedAt = Date.now();
 
   // ---- DOM ----
-  const host = h("div", { "data-bellhop": "" });
+  const host = h("div", { "data-ostel": "" });
   const root = host.attachShadow({ mode: "open" });
   const avatar = h("span", { className: "av" });
   const title = h("b");
@@ -112,7 +112,7 @@ function boot(script: HTMLScriptElement) {
     greeting.textContent = cfg.greeting;
     footer.hidden = !cfg.showBadge;
     // White-label widgets never put our name in the visitor's DOM.
-    badge.textContent = cfg.showBadge ? "Powered by Bellhop" : "";
+    badge.textContent = cfg.showBadge ? "Powered by Ostel" : "";
     badge.href = cfg.showBadge ? cfg.badgeUrl : "";
     refresh();
   }
@@ -334,24 +334,24 @@ function boot(script: HTMLScriptElement) {
       cfg = c;
       applyConfig();
       (target ?? document.body).append(host);
-      // Live preview in the dashboard: unsaved settings arrive as `bellhop:config` events.
+      // Live preview in the dashboard: unsaved settings arrive as `ostel:config` events.
       if (preview) {
         const onConfig = (e: Event) => ((cfg = { ...cfg, ...(e as CustomEvent).detail }), applyConfig());
         const onUnmount = (e: Event) => {
           if ((e as CustomEvent).detail !== script.dataset.target) return;
           es?.close();
           host.remove();
-          delete owner.bellhop;
-          window.removeEventListener("bellhop:config", onConfig);
-          window.removeEventListener("bellhop:unmount", onUnmount);
+          delete owner.ostel;
+          window.removeEventListener("ostel:config", onConfig);
+          window.removeEventListener("ostel:unmount", onUnmount);
         };
-        window.addEventListener("bellhop:config", onConfig);
-        window.addEventListener("bellhop:unmount", onUnmount);
+        window.addEventListener("ostel:config", onConfig);
+        window.addEventListener("ostel:unmount", onUnmount);
       }
       if (preview || saved.o) setOpen(true);
       else if (convId && Date.now() - (saved.t ?? 0) < DAY) connect();
     })
-    .catch((s) => console.warn("[bellhop] widget disabled:", s));
+    .catch((s) => console.warn("[ostel] widget disabled:", s));
 }
 
 const current = document.currentScript as HTMLScriptElement | null;

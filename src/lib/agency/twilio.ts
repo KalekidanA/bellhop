@@ -1,8 +1,8 @@
 import { env } from "@/lib/env";
 
-/** Minimal Twilio Messages API client. Dev/test: BELLHOP_FAKE_TWILIO_URL points it at a fake server. */
+/** Minimal Twilio Messages API client. Dev/test: OSTEL_FAKE_TWILIO_URL points it at a fake server. */
 const base = () =>
-  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_TWILIO_URL?.replace(/\/$/, "")) || "https://api.twilio.com";
+  (process.env.NODE_ENV !== "production" && process.env.OSTEL_FAKE_TWILIO_URL?.replace(/\/$/, "")) || "https://api.twilio.com";
 
 export const twilioConfigured = () => !!(env().TWILIO_ACCOUNT_SID && env().TWILIO_AUTH_TOKEN && env().TWILIO_FROM);
 

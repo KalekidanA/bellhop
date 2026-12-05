@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { BellMark, brandStyle } from "@/components/logo";
+import { DoorMark, brandStyle } from "@/components/logo";
 import { loadBrand } from "@/lib/agency/branding";
 import { PLAN_LABEL } from "@/lib/plan";
 import { MobileNav, SideNav } from "@/components/nav";
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function Mark({ brand, small }: { brand: Awaited<ReturnType<typeof loadBrand>>; small?: boolean }) {
-  if (!brand.whiteLabel) return <BellMark className={small ? "h-5 w-5" : undefined} />;
+  if (!brand.whiteLabel) return <DoorMark className={small ? "h-5 w-5" : undefined} />;
   // eslint-disable-next-line @next/next/no-img-element
   return brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-6 w-auto max-w-20 object-contain" /> : null;
 }
