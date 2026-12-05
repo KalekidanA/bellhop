@@ -75,7 +75,7 @@ Add and verify the sending domain (e.g. `bellhop.thalorlabs.app`) with the SPF/D
 docker build -t bellhop .
 docker run -p 3000:3000 --env-file .env bellhop
 ```
-The image runs `prisma migrate deploy` and then the standalone Next server on port 3000. On **Railway**: New project → Deploy from GitHub (it picks up the Dockerfile) → add a pgvector Postgres → set the env vars above → add the custom domain. Run **one** web instance (rate limits and AI generation are per process); if you add replicas, set `BELLHOP_WORKER=off` on all but one.
+The image runs `prisma migrate deploy` and then the standalone Next server on port 3000, as the unprivileged `node` user. In production the server refuses to start (exit 1, reasons in the log) if `APP_URL` isn't a public https URL, `ENCRYPTION_KEY` isn't 32 bytes, `SESSION_SECRET` is under 32 characters, or a local-test variable (`ALLOW_PRIVATE_CRAWL`, `BELLHOP_FAKE_*`) is set; missing Resend/Stripe/`DEMO_WIDGET_KEY` only log a warning. Optional build arg `APP_URL` (default `https://bellhop.thalorlabs.app`) is used only for the few prerendered pages. On **Railway**: New project → Deploy from GitHub (it picks up the Dockerfile) → add a pgvector Postgres → set the env vars above → add the custom domain. Run **one** web instance (rate limits and AI generation are per process); if you add replicas, set `BELLHOP_WORKER=off` on all but one.
 
 ### Vercel Pro
 Works, with caveats: SSE streams are capped by the function duration limit (clients reconnect and resume automatically), and the in-process job worker only runs while an instance is alive, so knowledge indexing and alert emails are slower. A single always-on Node server is the recommended target.
@@ -124,6 +124,6 @@ export function verifyBellhop(secret, rawBody, header, toleranceSec = 300) {
 - CSRF: Next's Server Action origin check plus our own check in `src/proxy.ts` (`src/lib/csrf.ts`) on every non-GET request except the public widget API and the Stripe webhook.
 - Rate limits: in-memory token buckets for login, signup, magic links, invite/magic-link tokens, workspace creation and every public widget route.
 - Headers: `X-Frame-Options: DENY`/`frame-ancestors 'none'`, `nosniff`, strict referrer policy, HSTS in production.
-- SSRF: crawler, webhooks and Slack URLs are checked against private/loopback/link-local IPs on every hop.
+- SSRF: crawler, webhooks and Slack URLs are checked against private/loopback/link-local IPs (incl. IPv4-mapped/NAT64 IPv6) on every hop, and each connection is pinned to the address that passed the check (no DNS rebinding).
 
 See `DECISIONS.md` for the reasoning behind these choices and `PROGRESS.md` for the build log.

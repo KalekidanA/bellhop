@@ -5,7 +5,7 @@ import { appUrl } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
 import { getPlanLimits } from "@/lib/plan";
 import { openString } from "@/lib/crypto";
-import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { pinnedRequest } from "@/lib/knowledge/fetch";
 import { teamOnline } from "@/lib/inbox";
 import { SIGNATURE_HEADER, signWebhook } from "@/lib/webhook-signing";
 import type { AlertChannel } from "@/generated/prisma/client";
@@ -122,15 +122,13 @@ export function webhookBody(ctx: AlertContext, reason: AlertReason, eventId: str
 }
 
 async function post(url: string, body: string, headers: Record<string, string>) {
-  await assertPublicHost(new URL(url));
-  const res = await fetch(url, {
+  const res = await pinnedRequest(new URL(url), {
     method: "POST",
     body,
-    redirect: "manual",
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     headers: { "content-type": "application/json", "user-agent": "Bellhop-Webhooks/1.0", ...headers },
   });
-  await res.body?.cancel();
+  res.body.resume();
   if (res.status < 200 || res.status >= 300) throw new Error(`${new URL(url).host} responded ${res.status}.`);
 }
 
