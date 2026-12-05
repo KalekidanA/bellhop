@@ -35,13 +35,21 @@ export function dbStore(workspaceId: string): RetrievalStore {
   };
 }
 
-/** Context for an answer: the whole KB when small, else hybrid top 6. Never throws on AI trouble. */
-export function retrieve(workspaceId: string, query: string): Promise<Retrieval> {
-  return retrieveWith(dbStore(workspaceId), query, async (q) => {
-    const cred = await loadProviderCredential(workspaceId);
-    if (!supportsEmbeddings(cred)) return null;
-    return (await embed(cred, [q]))[0] ?? null;
-  });
+/**
+ * Context for an answer: the whole KB when small, else hybrid top 6. Never throws on AI trouble.
+ * `searchOnly` (Bellhop AI) always uses top-6 retrieval; query embeddings only ever use the workspace's own key.
+ */
+export function retrieve(workspaceId: string, query: string, opts: { searchOnly?: boolean } = {}): Promise<Retrieval> {
+  return retrieveWith(
+    dbStore(workspaceId),
+    query,
+    async (q) => {
+      const cred = await loadProviderCredential(workspaceId);
+      if (!supportsEmbeddings(cred)) return null;
+      return (await embed(cred, [q]))[0] ?? null;
+    },
+    opts,
+  );
 }
 
 export type { Retrieval, RetrievedChunk };

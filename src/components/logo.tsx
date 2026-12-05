@@ -16,3 +16,21 @@ export function Logo() {
     </span>
   );
 }
+
+/** Our logo, or a white-label brand's (logo image or name). */
+export function BrandLogo({ brand }: { brand: { name: string; logoUrl: string | null; whiteLabel: boolean } }) {
+  if (!brand.whiteLabel) return <Logo />;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {brand.logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={brand.logoUrl} alt="" className="h-6 w-auto max-w-24 object-contain" />
+      ) : null}
+      <span className="font-serif text-xl">{brand.name}</span>
+    </span>
+  );
+}
+
+/** Recolors the primary accent for a white-label brand. */
+export const brandStyle = (brand: { color: string; whiteLabel: boolean }) =>
+  (brand.whiteLabel && /^#[0-9a-f]{6}$/i.test(brand.color) ? { "--color-ember": brand.color, "--color-ember-dark": brand.color } : {}) as React.CSSProperties;

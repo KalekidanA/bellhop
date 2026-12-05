@@ -43,7 +43,7 @@ export async function createOwnWorkspace(_: FormState, form: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const limited = await authRateLimited("workspace");
   if (limited) return { error: limited };
-  if ((await db.membership.count({ where: { userId: session.userId, role: "OWNER" } })) >= 10) return { error: "You can own up to 10 workspaces." };
+  if ((await db.membership.count({ where: { userId: session.userId, role: "OWNER", workspace: { agencyId: null } } })) >= 10) return { error: "You can own up to 10 workspaces." };
   const ws = await db.$transaction((tx) => createWorkspace(tx, { ownerId: session.userId, name: parsed.data }));
   await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: ws.id } });
   redirect("/inbox");

@@ -9,6 +9,7 @@ import { assertPublicHost } from "@/lib/knowledge/fetch";
 import { teamOnline } from "@/lib/inbox";
 import { SIGNATURE_HEADER, signWebhook } from "@/lib/webhook-signing";
 import type { AlertChannel } from "@/generated/prisma/client";
+import { loadBrand, mailIdentity } from "@/lib/agency/branding";
 import type { EscalationReason } from "@/lib/answer/rules";
 
 export type AlertReason = EscalationReason | "offline";
@@ -17,11 +18,12 @@ type AlertEvent = "escalation" | "low_confidence" | "offline_message";
 const REASON_TEXT: Record<AlertReason, string> = {
   visitor_request: "A visitor asked to talk to a human.",
   low_confidence: "The AI wasn't confident in its answer.",
-  no_key: "No AI key is connected, so the AI couldn't answer. Connect one in Bellhop → AI Key.",
+  no_key: "No AI key is connected, so the AI couldn't answer. Connect one under AI Key.",
   spend_cap: "Your monthly AI spend cap was reached, so the AI couldn't answer.",
-  key_error: "Your AI key isn't working, so the AI couldn't answer. Reconnect it in Bellhop → AI Key.",
+  key_error: "Your AI key isn't working, so the AI couldn't answer. Reconnect it under AI Key.",
   ai_error: "The AI provider failed while answering.",
   refused: "The AI declined to answer this one.",
+  ai_quota: "This month's included AI is used up and there's no AI key of your own connected, so a human needs to answer.",
   offline: "A visitor is waiting for a reply and nobody on the team is online.",
 };
 
@@ -68,6 +70,7 @@ export async function sendEscalationAlerts({ conversationId = "", reason }: Reco
     select: {
       workspace: {
         select: {
+          id: true,
           plan: true,
           alertChannels: true,
           memberships: { where: { role: "OWNER" }, select: { user: { select: { email: true } } } },
@@ -87,6 +90,19 @@ export async function sendEscalationAlerts({ conversationId = "", reason }: Reco
   const base = { conversationId, reason: why, eventId };
   for (const email of emails) await enqueueJob("deliver_alert", { ...base, email }, { dedupe: false });
   for (const c of channels) if (c.kind !== "EMAIL") await enqueueJob("deliver_alert", { ...base, channelId: c.id }, { dedupe: false });
+
+  // Agency: text members who verified a phone and opted in (escalations only; metered, hard-capped).
+  if (event !== "offline_message" && getPlanLimits(workspace).smsPerMonth > 0) {
+    const ctx = await alertContext(conversationId);
+    const brand = await loadBrand(workspace.id);
+    const who = ctx?.visitorEmail ?? ctx?.visitorName ?? "A visitor";
+    const text = `${brand.name}: ${who} needs a human. ${appUrl()}/inbox?c=${conversationId}`;
+    const texted = await db.membership.findMany({
+      where: { workspaceId: workspace.id, smsAlerts: true, user: { phoneVerifiedAt: { not: null } } },
+      select: { userId: true },
+    });
+    for (const m of texted) await enqueueJob("deliver_sms", { conversationId, userId: m.userId, eventId, text }, { dedupe: false });
+  }
 }
 
 async function alertContext(conversationId: string) {
@@ -157,13 +173,14 @@ export async function deliverAlert({ conversationId = "", reason, eventId = "", 
   const summary = `${REASON_TEXT[why] ?? "A conversation needs a human."}${last ? ` Last message: “${last}”` : ""}`;
 
   if (email) {
-    const mail = linkEmail({ heading: why === "offline" ? `${who} is waiting` : `${who} needs a human`, body: summary, cta: "Open the inbox", url });
-    return sendEmail({ to: email, subject: `[${ctx.workspace.name}] ${why === "offline" ? "A visitor is waiting" : "A visitor needs a human"}`, ...mail });
+    const { from, emailBrand } = await mailIdentity(ctx.workspaceId);
+    const mail = linkEmail({ heading: why === "offline" ? `${who} is waiting` : `${who} needs a human`, body: summary, cta: "Open the inbox", url, brand: emailBrand });
+    return sendEmail({ to: email, from, subject: `[${ctx.workspace.name}] ${why === "offline" ? "A visitor is waiting" : "A visitor needs a human"}`, ...mail });
   }
   const channel = await db.alertChannel.findFirst({ where: { id: channelId, workspaceId: ctx.workspaceId } });
   if (!channel) return; // Deleted since the alert was queued.
   if (channel.kind === "WEBHOOK") return sendWebhook(channel, webhookBody(ctx, why, eventId), WEBHOOK_TYPE[eventFor(why)], eventId);
   if (channel.kind === "SLACK" && getPlanLimits(ctx.workspace).slackAlerts) {
-    return sendSlack(channel.target, `*${slackEscape(who)}* — ${slackEscape(summary)}\n<${url}|Open in Bellhop>`);
+    return sendSlack(channel.target, `*${slackEscape(who)}* — ${slackEscape(summary)}\n<${url}|Open the inbox>`);
   }
 }

@@ -90,7 +90,7 @@ function boot(script: HTMLScriptElement) {
   const sendBtn = h("button", { type: "submit", className: "send", textContent: "Send" });
   const err = h("div", { className: "err", role: "alert", hidden: true });
   const form = h("form", {}, offline, email, h("div", { className: "row" }, text, sendBtn), err);
-  const badge = h("a", { target: "_blank", rel: "noopener", textContent: "Powered by Bellhop" });
+  const badge = h("a", { target: "_blank", rel: "noopener" });
   const footer = h("div", { className: "f" }, badge);
   const panel = h("div", { className: "p", role: "dialog", hidden: true }, h("header", {}, avatar, title, minimize), list, typing, human, form, footer);
   const dot = h("span", { className: "dot", hidden: true });
@@ -111,7 +111,9 @@ function boot(script: HTMLScriptElement) {
     avatar.replaceChildren(img ? h("img", { src: img, alt: "" }) : cfg.botName.slice(0, 1).toUpperCase());
     greeting.textContent = cfg.greeting;
     footer.hidden = !cfg.showBadge;
-    badge.href = cfg.badgeUrl;
+    // White-label widgets never put our name in the visitor's DOM.
+    badge.textContent = cfg.showBadge ? "Powered by Bellhop" : "";
+    badge.href = cfg.showBadge ? cfg.badgeUrl : "";
     refresh();
   }
 

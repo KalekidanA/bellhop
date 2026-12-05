@@ -15,11 +15,15 @@ const items = [
   { href: "/settings", label: "Settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2m12 0h2M12 4v2m0 12v2" },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+export type NavExtra = { href: string; label: string } | null;
+const AGENCY_ICON = "M4 20V8l8-4 8 4v12M9 20v-6h6v6";
+
+function NavLinks({ onNavigate, extra }: { onNavigate?: () => void; extra?: NavExtra }) {
   const pathname = usePathname();
+  const all = extra ? [...items.slice(0, -2), { ...extra, icon: AGENCY_ICON }, ...items.slice(-2)] : items;
   return (
     <ul className="space-y-0.5">
-      {items.map((item) => {
+      {all.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <li key={item.href}>
@@ -43,15 +47,15 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function SideNav() {
+export function SideNav({ extra }: { extra?: NavExtra }) {
   return (
     <nav aria-label="Main" className="hidden md:block">
-      <NavLinks />
+      <NavLinks extra={extra} />
     </nav>
   );
 }
 
-export function MobileNav() {
+export function MobileNav({ extra }: { extra?: NavExtra }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="md:hidden">
@@ -66,7 +70,7 @@ export function MobileNav() {
       </button>
       {open && (
         <nav id="mobile-nav" aria-label="Main" className="absolute inset-x-0 top-14 z-20 border-b border-line bg-paper p-3">
-          <NavLinks onNavigate={() => setOpen(false)} />
+          <NavLinks onNavigate={() => setOpen(false)} extra={extra} />
         </nav>
       )}
     </div>

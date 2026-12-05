@@ -1,6 +1,7 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { customHostFor } from "@/lib/agency/custom-host";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -11,6 +12,7 @@ import { hashPassword, hmacToken, randomToken, verifyPassword } from "@/lib/toke
 import { env } from "@/lib/env";
 import { createWorkspace, normalizeEmail } from "@/lib/workspace";
 import { authRateLimited } from "@/lib/auth-limits";
+import { bareAddress } from "@/lib/agency/brand";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -85,15 +87,22 @@ export async function requestMagicLink(_: FormState, form: FormData): Promise<Fo
         expiresAt: new Date(Date.now() + MAGIC_TTL_MIN * 60_000),
       },
     });
-    const url = `${appUrl()}/auth/magic?token=${token}`;
+    // On an agency's verified domain, the link and email carry the agency's brand.
+    const host = (await headers()).get("host");
+    const custom = await customHostFor(host);
+    const base = custom && host ? `https://${host.toLowerCase()}` : appUrl();
+    const brandName = custom?.brand.name ?? "Bellhop";
+    const url = `${base}/auth/magic?token=${token}`;
     await sendEmail({
       to: user.email,
-      subject: "Your Bellhop sign-in link",
+      subject: `Your ${brandName} sign-in link`,
+      ...(custom && { from: `"${brandName.replace(/["<>\r\n\\]/g, "")}" <${bareAddress(env().EMAIL_FROM)}>` }),
       ...linkEmail({
-        heading: "Sign in to Bellhop",
+        heading: `Sign in to ${brandName}`,
         body: `This link signs you in and expires in ${MAGIC_TTL_MIN} minutes. If you didn't ask for it, ignore this email.`,
         cta: "Sign in",
         url,
+        brand: custom ? { name: brandName, color: custom.brand.color } : null,
       }),
     });
   }

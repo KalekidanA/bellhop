@@ -11,6 +11,7 @@ export type AnswerResult = {
   model: string | null;
   promptTokens: number | null;
   completionTokens: number | null;
+  costUsd: number | null;
 };
 
 /** Consumes provider events, forwards visitor-safe text to `onDelta`, and scores the finished answer. */
@@ -40,5 +41,6 @@ export async function consumeAnswer(
     model: done?.model ?? null,
     promptTokens: done?.promptTokens ?? null,
     completionTokens: done?.completionTokens ?? null,
+    costUsd: done?.costUsd ?? null,
   };
 }

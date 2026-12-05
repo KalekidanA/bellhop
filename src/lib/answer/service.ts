@@ -1,7 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
-import { chat } from "@/lib/ai/provider";
+import { AiProviderError, chat, type ProviderCredential } from "@/lib/ai/provider";
+import { agencyContextFor, checkAiUsageAlerts, onAiCapReached, platformAiConfigured, platformCredential, platformExtraBody } from "@/lib/agency/context";
+import { chooseAiRoute, PLATFORM_LIMITS, platformEligible, trimForPlatform, worstCaseCostMicros } from "@/lib/agency/quota";
+import { reserveAi, settleAi } from "@/lib/agency/usage";
+import { afterTeamMessage } from "@/lib/email-channel";
 import { redactError } from "@/lib/ai/keys";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError } from "@/lib/ai/credentials";
 import { retrieve } from "@/lib/knowledge/retrieve";
@@ -64,16 +68,20 @@ export type VisitorInput = {
   referrer?: string | null;
   userAgent?: string | null;
   country?: string | null;
+  channel?: "WIDGET" | "EMAIL";
+  emailSubject?: string | null;
+  emailMessageId?: string | null;
 };
 
 /** Saves a visitor message. Returns whether the AI should now answer (call generateReply after responding). */
-export async function postVisitorMessage(widget: { id: string; workspaceId: string }, input: VisitorInput) {
+export async function postVisitorMessage(widget: { id: string | null; workspaceId: string }, input: VisitorInput) {
   const existing = input.conversationId
     ? await db.conversation.findFirst({ where: { id: input.conversationId, workspaceId: widget.workspaceId, visitorId: input.visitorId } })
     : null;
   const visitor = {
     ...(input.visitorName && { visitorName: input.visitorName }),
     ...(input.visitorEmail && { visitorEmail: input.visitorEmail }),
+    ...(input.emailMessageId && { emailMessageId: input.emailMessageId }),
   };
   const conversation = existing
     ? await db.conversation.update({
@@ -90,6 +98,8 @@ export async function postVisitorMessage(widget: { id: string; workspaceId: stri
           workspaceId: widget.workspaceId,
           widgetId: widget.id,
           visitorId: input.visitorId,
+          channel: input.channel ?? "WIDGET",
+          emailSubject: input.emailSubject,
           ...visitor,
           pageUrl: input.pageUrl,
           referrer: input.referrer,
@@ -132,29 +142,70 @@ async function answer(conversationId: string) {
   for (let i = history.length - 1; i >= 0 && history[i]!.sender === "VISITOR"; i--) trailing.unshift(history[i]!.content);
   const question = trailing.join("\n");
 
-  let cred;
+  // Which key answers: Bellhop AI (Agency, metered against hard caps) → the workspace's own key → a human.
+  const agency = await agencyContextFor(convo.workspaceId);
+  const platformReplies = agency ? await db.message.count({ where: { conversationId, platformAi: true } }) : 0;
+  const routeInput = { agencyActive: !!agency?.active, platformConfigured: platformAiConfigured(), platformReplies };
+  const hasOwnKey = !!(await db.aiCredential.findUnique({ where: { workspaceId: convo.workspaceId }, select: { id: true } }));
+  const reserveMicros = worstCaseCostMicros(PLATFORM_LIMITS.maxInputBytes);
+  let reservation: { ledgerId: string } | null = null;
+  let quota: "ok" | "exhausted" = "ok";
+  if (agency && platformEligible(routeInput)) {
+    const r = await reserveAi({ agencyId: agency.agencyId, workspaceId: convo.workspaceId, conversationId, period: agency.period, reserveMicros });
+    if (r.ok) reservation = r;
+    else {
+      quota = "exhausted";
+      await onAiCapReached(agency);
+    }
+  }
+  const route = chooseAiRoute({ ...routeInput, hasOwnKey, quota });
+  if (route === "ai_quota") return void (await escalate(conversationId, "ai_quota", FALLBACK_NOTE));
+  const platform = route === "platform" && !!reservation && !!agency;
+  const settle = async (actualMicros: number | null) => {
+    if (!platform) return;
+    await settleAi({ agencyId: agency.agencyId, period: agency.period, ledgerId: reservation!.ledgerId, reservedMicros: reserveMicros, actualMicros });
+    await checkAiUsageAlerts(agency).catch((e) => console.error("[usage]", redactError(e)));
+  };
+
+  let cred: ProviderCredential;
   try {
-    cred = await loadProviderCredential(convo.workspaceId);
+    cred = platform ? platformCredential() : await loadProviderCredential(convo.workspaceId);
   } catch (err) {
+    await settle(0);
     if (err instanceof AiUnavailableError) return void (await escalate(conversationId, err.reason, FALLBACK_NOTE));
     throw err;
   }
 
-  const { chunks } = await retrieve(convo.workspaceId, question);
-  const system = buildSystemPrompt({ botName: convo.widget?.botName ?? "Bellhop", chunks, widgetPrompt: convo.widget?.systemPrompt });
+  // Bellhop AI: always top-6 retrieval, ~4k input tokens, 500 output tokens.
+  const { chunks: found } = await retrieve(convo.workspaceId, question, { searchOnly: platform });
+  const botName = convo.widget?.botName ?? "Assistant";
+  const systemFor = (c: typeof found) => buildSystemPrompt({ botName, chunks: c, widgetPrompt: convo.widget?.systemPrompt });
+  const fitted = platform
+    ? trimForPlatform({ system: systemFor, chunks: found, messages: buildMessages(history) })
+    : { system: systemFor(found), chunks: found, messages: buildMessages(history) };
+  const chunks = fitted.chunks;
   const draftId = randomUUID();
   publish(conversationId, { type: "draft", draftId });
 
   let result;
   try {
-    const events = chat(cred, { system, messages: buildMessages(history), maxTokens: 1024, signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
+    const events = chat(cred, {
+      system: fitted.system,
+      messages: fitted.messages,
+      maxTokens: platform ? PLATFORM_LIMITS.maxOutputTokens : 1024,
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+      ...(platform && { extraBody: platformExtraBody() }),
+    });
     result = await consumeAnswer(events, chunks, (text) => publish(conversationId, { type: "delta", draftId, text }));
   } catch (err) {
     publish(conversationId, { type: "draft_discarded", draftId });
-    await recordAiError(convo.workspaceId, err);
+    // An HTTP error status before streaming means nothing was generated (no charge); otherwise keep the reservation.
+    await settle(err instanceof AiProviderError && err.status ? 0 : null);
+    if (!platform) await recordAiError(convo.workspaceId, err);
     await escalate(conversationId, "ai_error", FALLBACK_NOTE);
     return;
   }
+  await settle(result.costUsd != null ? Math.ceil(Math.round(result.costUsd * 1e9) / 1000) : null);
 
   // An agent may have taken over while the model was writing.
   const now = await db.conversation.findUnique({ where: { id: conversationId }, select: { status: true } });
@@ -166,7 +217,7 @@ async function answer(conversationId: string) {
     return;
   }
 
-  await addMessage(
+  const saved = await addMessage(
     conversationId,
     {
       sender: "AI",
@@ -176,9 +227,15 @@ async function answer(conversationId: string) {
       model: result.model,
       promptTokens: result.promptTokens,
       completionTokens: result.completionTokens,
+      platformAi: platform,
     },
     draftId,
   );
+  await afterTeamMessage(conversationId, saved.id);
+  if (platform) {
+    if (result.escalation) await escalate(conversationId, result.escalation);
+    return;
+  }
   await clearAiError(convo.workspaceId);
   if (result.escalation) await escalate(conversationId, result.escalation);
 }

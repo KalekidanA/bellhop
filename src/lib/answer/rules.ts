@@ -9,7 +9,8 @@ export type EscalationReason =
   | "spend_cap"
   | "key_error"
   | "ai_error"
-  | "refused";
+  | "refused"
+  | "ai_quota";
 
 const DONT_KNOW =
   /\b(i (do not|don'?t|don’t) know|i'?m not sure|i am not sure|i (couldn'?t|could not|can'?t|cannot) find|(isn'?t|is not|wasn'?t|was not) (mentioned|covered|included) in|(do not|don'?t|don’t) have (that|this|enough|any) information|no information (about|on))\b/i;

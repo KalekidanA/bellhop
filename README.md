@@ -28,6 +28,8 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 - **Fake AI:** `node scripts/fake-ai.mjs 4010`, then `BELLHOP_FAKE_AI_URL=http://127.0.0.1:4010/v1 ALLOW_PRIVATE_CRAWL=1 npm run dev`. Connect any `sk-…` key on the AI Key page.
 - **Fake Stripe:** put `STRIPE_SECRET_KEY=sk_test_fake_local`, `STRIPE_WEBHOOK_SECRET=whsec_local_e2e`, `STRIPE_PRICE_PRO=price_fake_pro` in `.env` and add `BELLHOP_FAKE_STRIPE_URL=http://127.0.0.1:4040` to the dev command.
 - **E2E scripts** (Playwright, against the running dev server with both fakes): `npx tsx scripts/phase4-smoke.ts`, then `phase5-e2e.ts` … `phase8-e2e.ts`.
+- **Agency (Phase 10):** set `PLATFORM_OPENROUTER_KEY` (any string), `INBOUND_EMAIL_DOMAIN=in.bellhop.test`, `RESEND_WEBHOOK_SECRET=whsec_<base64>` and `RESEND_API_KEY=re_test_local` in `.env`, run dev with `BELLHOP_FAKE_AI_URL=… BELLHOP_FAKE_RESEND_URL=http://127.0.0.1:4050`, then `npx tsx scripts/phase10-e2e.ts`.
+- **Tests:** `npm test` also runs the hard-cap tests against `DATABASE_URL` (`src/lib/agency/usage.db.test.ts`); they skip if it isn't set.
 
 ## Environment variables
 
@@ -47,7 +49,18 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `BELLHOP_WORKER` | no | Background jobs run inside the web server; set `off` on extra replicas. |
 | `TRUSTED_IP_HEADER` | no | Header holding the real client IP, for rate limits. Default: `x-real-ip`, else the last `x-forwarded-for` hop (right for Railway, Render and Vercel). Behind Cloudflare's proxy set `cf-connecting-ip`. |
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
-| `BELLHOP_FAKE_AI_URL`, `BELLHOP_FAKE_STRIPE_URL` | dev only | Point AI / Stripe calls at local fakes. Ignored when `NODE_ENV=production`. |
+| `STRIPE_PRICE_AGENCY` | Agency | Price id of the $189/mo Agency price. Agency checkout appears when set. |
+| `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` | Agency | $9/mo recurring price used as a quantity add-on (one per extra client). |
+| `STRIPE_PRICE_AI_TOPUP` | Agency | $25 one-time price: +5,000 AI conversations / +$15 AI cost for the current period. |
+| `STRIPE_PRICE_SMS_TOPUP` | Agency | $10 one-time price: +300 texts for the current period. |
+| `PLATFORM_OPENROUTER_KEY` | Agency | Bellhop's own OpenRouter key for included AI (`openai/gpt-4o-mini`). Without it, Agency clients use their own keys. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Agency | SMS escalation alerts and phone verification. `TWILIO_FROM` is your E.164 number. |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` | Agency | Cloudflare for SaaS custom hostnames (token needs SSL and Certificates: Edit on the zone). |
+| `CUSTOM_HOSTNAME_TARGET` | Agency | CNAME target agencies point their domains at (your fallback origin host). Default: `APP_URL`'s host. |
+| `SUPPORT_EMAIL` | Agency | Receives "Book setup" requests. |
+| `INBOUND_EMAIL_DOMAIN` | Agency | Domain receiving the email channel, e.g. `in.bellhop.thalorlabs.app`. |
+| `RESEND_WEBHOOK_SECRET` | Agency | Signing secret (`whsec_…`) of the Resend webhook for `email.received`. |
+| `BELLHOP_FAKE_AI_URL`, `BELLHOP_FAKE_STRIPE_URL`, `BELLHOP_FAKE_RESEND_URL`, `BELLHOP_FAKE_TWILIO_URL`, `BELLHOP_FAKE_CLOUDFLARE_URL` | dev only | Point provider calls at local fakes. Ignored when `NODE_ENV=production`. |
 
 ## External services
 
@@ -67,6 +80,15 @@ Nothing to register in advance: the OAuth PKCE flow sends `callback_url = APP_UR
 
 ### Resend (email)
 Add and verify the sending domain (e.g. `bellhop.thalorlabs.app`) with the SPF/DKIM DNS records Resend gives you, create an API key → `RESEND_API_KEY`, and set `EMAIL_FROM` to an address on that domain.
+
+### Agency plan (Stripe, OpenRouter, Twilio, Resend, Cloudflare)
+
+1. **Stripe:** create prices: Agency $189/mo, Extra client $9/mo (recurring, per unit), AI top-up $25 one-time, SMS top-up $10 one-time → the four `STRIPE_PRICE_*` vars. In the Customer Portal allow switching between the Pro and Agency prices and changing the extra-client quantity. The existing webhook events are enough (top-ups arrive as `checkout.session.completed`).
+2. **OpenRouter:** create a dedicated key → `PLATFORM_OPENROUTER_KEY`, and set a monthly credit limit on it in OpenRouter as a global backstop (the app already hard-caps each agency).
+3. **Twilio:** buy a number → `TWILIO_FROM`; for US numbers complete A2P 10DLC brand + campaign registration (use case: account notifications) before texts deliver.
+4. **Resend:** the domains API needs a plan that allows enough domains (one per client with a sending domain). For the email channel, enable receiving on `INBOUND_EMAIL_DOMAIN` (add the MX record Resend shows), add a webhook `APP_URL/api/email/inbound` for `email.received` → `RESEND_WEBHOOK_SECRET`.
+5. **Cloudflare for SaaS:** on the zone serving Bellhop, enable Custom Hostnames, set a fallback origin (e.g. `customers.bellhop.thalorlabs.app` → your app) → `CUSTOM_HOSTNAME_TARGET`; create an API token with SSL and Certificates: Edit → `CLOUDFLARE_API_TOKEN`, plus `CLOUDFLARE_ZONE_ID`. First 100 hostnames are free, then $0.10/mo each.
+6. Set `SUPPORT_EMAIL`. Re-check every assumed API shape listed in `DECISIONS.md` (Phase 10) against current docs.
 
 ## Deploy
 

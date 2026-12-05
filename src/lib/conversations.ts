@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { afterTeamMessage } from "@/lib/email-channel";
 import { publish } from "@/lib/realtime/bus";
 import { toPublicMessage } from "@/lib/messages";
 import { publishConversationSummary } from "@/lib/inbox";
@@ -40,6 +41,7 @@ export async function agentReply(workspaceId: string, userId: string, conversati
   void publish(conversationId, { type: "message", message: toPublicMessage(row) });
   if (convo.status !== "HUMAN_HANDLING") void publish(conversationId, { type: "status", status: "HUMAN_HANDLING" });
   await publishConversationSummary(conversationId);
+  await afterTeamMessage(conversationId, row.id);
 }
 
 export async function handBackToAi(workspaceId: string, conversationId: string) {

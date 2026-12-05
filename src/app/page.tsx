@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { customHostFor } from "@/lib/agency/custom-host";
 import { BellMark, Logo } from "@/components/logo";
 import { getDemoWidgetKey } from "@/lib/demo";
 
@@ -26,6 +29,15 @@ const steps = [
 ];
 
 const free = ["Unlimited seats", "1 widget", "Up to 20 knowledge pages", "Unlimited AI answers on your key", "Email + webhook alerts", "“Powered by Bellhop” badge"];
+const agency = [
+  "Everything in Pro",
+  "15 client workspaces on one bill (+$9/mo per extra client)",
+  "Up to 5,000 AI conversations/month included (or $15 of AI, whichever comes first), then your own key or a top-up",
+  "Full white-label: your brand, domain and client login",
+  "300 SMS escalation texts/month",
+  "Client email inbox + sending domain",
+  "Monthly client reports, CSV exports",
+];
 const pro = ["Unlimited seats", "Unlimited widgets", "Unlimited knowledge pages", "Unlimited AI answers on your key", "Remove the badge, custom branding", "Slack + priority email alerts"];
 
 const faq = [
@@ -44,6 +56,10 @@ const faq = [
   {
     q: "Do I need a credit card to start?",
     a: "No. The Free plan is free forever, with unlimited seats. Upgrade to Pro when you need more widgets, more pages or your own branding.",
+  },
+  {
+    q: "What are the Agency plan's limits?",
+    a: "Agency is $189/mo for 15 client workspaces. Bellhop AI is included up to 5,000 conversations or $15 of AI usage a month, whichever comes first, pooled across your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add +5,000 conversations for $25. SMS alerts are capped at 300 texts a month (+300 for $10). We never charge more than you bought.",
   },
   {
     q: "Can I cancel?",
@@ -67,6 +83,8 @@ function Cta({ href, children = "Start free", ghost = false }: { href: string; c
 }
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
+  // An agency's custom domain is a branded client login, never our marketing page.
+  if (await customHostFor((await headers()).get("host"))) redirect("/login");
   const { ref } = await searchParams;
   const signup = ref && REF.test(ref) ? `/signup?ref=${encodeURIComponent(ref)}` : "/signup";
   const demoKey = await getDemoWidgetKey();
@@ -159,12 +177,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
 
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-6 border-t border-line py-20">
           <h2 id="pricing-title" className="text-3xl">
-            Two plans. Both have unlimited seats.
+            Three plans. All have unlimited seats.
           </h2>
-          <div className="mt-10 grid gap-6 sm:grid-cols-2">
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
             {[
               { name: "Free", price: "$0", note: "forever", items: free, cta: "Start free" },
               { name: "Pro", price: "$19", note: "per month, flat", items: pro, cta: "Start free, upgrade anytime" },
+              { name: "Agency", price: "$189", note: "per month, hard caps", items: agency, cta: "Start free, upgrade to Agency" },
             ].map((p) => (
               <div key={p.name} className={`flex flex-col rounded-xl border bg-card p-6 ${p.name === "Pro" ? "border-ember" : "border-line"}`}>
                 <h3 className="text-xl">{p.name}</h3>

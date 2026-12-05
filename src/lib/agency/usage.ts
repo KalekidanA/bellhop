@@ -1,0 +1,117 @@
+import { db } from "@/lib/db";
+import { AI_BLOCK, SMS_BLOCK } from "./quota";
+
+/**
+ * Pooled agency usage. Every counter moves through a single conditional UPDATE whose WHERE clause
+ * is the cap, so concurrent requests can never push usage past it (row lock serialises them).
+ */
+
+class CapReached extends Error {}
+
+export async function ensureQuota(agencyId: string, period: string) {
+  await db.$executeRaw`INSERT INTO "UsageQuota" ("agencyId", period) VALUES (${agencyId}, ${period}) ON CONFLICT DO NOTHING`;
+}
+
+export async function quotaRow(agencyId: string, period: string) {
+  await ensureQuota(agencyId, period);
+  return db.usageQuota.findUniqueOrThrow({ where: { agencyId_period: { agencyId, period } } });
+}
+
+export type AiReservation = { ok: true; ledgerId: string; newConversation: boolean } | { ok: false };
+
+/**
+ * Reserves the worst-case cost of one Bellhop AI reply (and one conversation the first time this
+ * conversation is answered this period). Refused, nothing changes.
+ */
+export async function reserveAi(o: { agencyId: string; workspaceId: string; conversationId: string; period: string; reserveMicros: number }): Promise<AiReservation> {
+  await ensureQuota(o.agencyId, o.period);
+  const reserve = Math.max(1, Math.ceil(o.reserveMicros));
+  try {
+    return await db.$transaction(async (tx) => {
+      const newConv = await tx.$executeRaw`
+        UPDATE "Conversation" SET "platformAiPeriod" = ${o.period}
+        WHERE id = ${o.conversationId} AND "platformAiPeriod" IS DISTINCT FROM ${o.period}`;
+      const updated = await tx.$executeRaw`
+        UPDATE "UsageQuota"
+        SET "aiConversations" = "aiConversations" + ${newConv}, "aiCostMicros" = "aiCostMicros" + ${reserve}
+        WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}
+          AND "aiConversations" + ${newConv} <= ${AI_BLOCK.conversations} * (1 + "aiTopups")
+          AND "aiCostMicros" + ${reserve} <= ${AI_BLOCK.costMicros}::int * (1 + "aiTopups")`;
+      if (!updated) throw new CapReached();
+      const row = await tx.usageLedger.create({
+        data: { agencyId: o.agencyId, workspaceId: o.workspaceId, period: o.period, kind: "AI_CALL", units: newConv, costMicros: reserve, refId: null },
+        select: { id: true },
+      });
+      return { ok: true as const, ledgerId: row.id, newConversation: newConv > 0 };
+    });
+  } catch (e) {
+    if (e instanceof CapReached) return { ok: false };
+    throw e;
+  }
+}
+
+/** Replaces a reservation with the provider-reported cost. Unknown cost (null) keeps the reservation. */
+export async function settleAi(o: { agencyId: string; period: string; ledgerId: string; reservedMicros: number; actualMicros: number | null }) {
+  if (o.actualMicros == null) return;
+  const reserved = Math.max(1, Math.ceil(o.reservedMicros));
+  const actual = Math.max(0, Math.ceil(o.actualMicros));
+  if (actual > reserved) console.warn(`[usage] AI call cost ${actual}µ$ above its reservation ${reserved}µ$`);
+  await db.$transaction([
+    db.$executeRaw`
+      UPDATE "UsageQuota" SET "aiCostMicros" = GREATEST(0, "aiCostMicros" + ${actual - reserved})
+      WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`,
+    db.usageLedger.update({ where: { id: o.ledgerId }, data: { costMicros: actual } }),
+  ]);
+}
+
+/** Counts one text against the pool. `refId` makes job retries idempotent. */
+export async function reserveSms(o: { agencyId: string; period: string; refId: string; workspaceId?: string }): Promise<"ok" | "duplicate" | "exhausted"> {
+  await ensureQuota(o.agencyId, o.period);
+  try {
+    return await db.$transaction(async (tx) => {
+      const inserted = await tx.$executeRaw`
+        INSERT INTO "UsageLedger" (id, "agencyId", "workspaceId", period, kind, units, "costMicros", "refId")
+        VALUES (${crypto.randomUUID()}, ${o.agencyId}, ${o.workspaceId ?? null}, ${o.period}, 'SMS', 1, 0, ${o.refId})
+        ON CONFLICT ("kind", "refId") DO NOTHING`;
+      if (!inserted) return "duplicate" as const;
+      const updated = await tx.$executeRaw`
+        UPDATE "UsageQuota" SET "smsUsed" = "smsUsed" + 1
+        WHERE "agencyId" = ${o.agencyId} AND period = ${o.period} AND "smsUsed" + 1 <= ${SMS_BLOCK} * (1 + "smsTopups")`;
+      if (!updated) throw new CapReached();
+      return "ok" as const;
+    });
+  } catch (e) {
+    if (e instanceof CapReached) return "exhausted";
+    throw e;
+  }
+}
+
+/** A text that the provider definitely didn't send (and won't bill) is given back. */
+export async function refundSms(o: { agencyId: string; period: string; refId: string }) {
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.usageLedger.deleteMany({ where: { kind: "SMS", refId: o.refId } });
+    if (count) await tx.$executeRaw`UPDATE "UsageQuota" SET "smsUsed" = GREATEST(0, "smsUsed" - 1) WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`;
+  });
+}
+
+/** Applies a paid top-up once per payment (`refId` = Checkout Session id). */
+export async function applyTopup(o: { agencyId: string; period: string; kind: "AI_TOPUP" | "SMS_TOPUP"; refId: string }) {
+  await ensureQuota(o.agencyId, o.period);
+  return db.$transaction(async (tx) => {
+    const inserted = await tx.$executeRaw`
+      INSERT INTO "UsageLedger" (id, "agencyId", period, kind, units, "costMicros", "refId")
+      VALUES (${crypto.randomUUID()}, ${o.agencyId}, ${o.period}, ${o.kind}::"UsageKind", 1, 0, ${o.refId})
+      ON CONFLICT ("kind", "refId") DO NOTHING`;
+    if (!inserted) return false;
+    if (o.kind === "AI_TOPUP")
+      await tx.$executeRaw`UPDATE "UsageQuota" SET "aiTopups" = "aiTopups" + 1, "aiAlert80At" = NULL, "aiAlert100At" = NULL WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`;
+    else await tx.$executeRaw`UPDATE "UsageQuota" SET "smsTopups" = "smsTopups" + 1, "smsAlert100At" = NULL WHERE "agencyId" = ${o.agencyId} AND period = ${o.period}`;
+    return true;
+  });
+}
+
+/** Claims a usage alert once per period. Returns true for the caller that should send it. */
+export async function claimAlert(agencyId: string, period: string, field: "aiAlert80At" | "aiAlert100At" | "smsAlert100At") {
+  const { count } = await db.usageQuota.updateMany({ where: { agencyId, period, [field]: null }, data: { [field]: new Date() } });
+  return count > 0;
+}

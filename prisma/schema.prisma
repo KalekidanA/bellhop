@@ -10,6 +10,19 @@ datasource db {
 enum Plan {
   FREE
   PRO
+  AGENCY
+}
+
+enum ConversationChannel {
+  WIDGET
+  EMAIL
+}
+
+enum UsageKind {
+  AI_CALL
+  AI_TOPUP
+  SMS
+  SMS_TOPUP
 }
 
 enum Role {
@@ -78,6 +91,13 @@ model User {
   assigned      Conversation[]   @relation("AssignedConversations")
   messages      Message[]
   magicLinks    MagicLinkToken[]
+  /// Verified E.164 number for SMS escalation alerts (Agency).
+  phone              String?
+  phoneVerifiedAt    DateTime?
+  pendingPhone       String?
+  phoneCodeHash      String?
+  phoneCodeExpiresAt DateTime?
+  phoneCodeAttempts  Int       @default(0)
 }
 
 model Session {
@@ -117,8 +137,26 @@ model Workspace {
   stripeEventAt        DateTime?
   referralCode         String            @unique
   referredByCode       String?
+  /// Set on an Agency's client workspaces: the agency workspace that owns and bills them.
+  agencyId             String?
+  /// Agency only: paid extra client seats (Stripe quantity add-on) and that subscription item's id.
+  agencyExtraClients   Int               @default(0)
+  agencyExtraItemId    String?
+  /// White-label (Agency): shown instead of "Bellhop" to visitors and clients. Clients fall back to their agency's.
+  brandName            String?
+  brandLogoUrl         String?
+  brandColor           String?
+  /// Local part of this workspace's inbound support address (email channel).
+  inboundToken         String?           @unique
+  /// "YYYY-MM" of the last monthly client report sent.
+  lastReportPeriod     String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
+  agency               Workspace?        @relation("AgencyClients", fields: [agencyId], references: [id], onDelete: SetNull)
+  clients              Workspace[]       @relation("AgencyClients")
+  customHostnames      CustomHostname[]
+  sendingDomain        SendingDomain?
+  usageQuotas          UsageQuota[]
   memberships          Membership[]
   invites              Invite[]
   aiCredential         AiCredential?
@@ -128,6 +166,8 @@ model Workspace {
   knowledgeChunks      KnowledgeChunk[]
   conversations        Conversation[]
   alertChannels        AlertChannel[]
+
+  @@index([agencyId])
 }
 
 model Membership {
@@ -137,6 +177,10 @@ model Membership {
   role        Role      @default(AGENT)
   /// Bumped by the inbox stream heartbeat; "online" = seen in the last 60s.
   lastSeenAt  DateTime?
+  /// Agency workspace members: access to every client (new clients included).
+  allClients  Boolean   @default(false)
+  /// Text this member on escalations (Agency, verified phone).
+  smsAlerts   Boolean   @default(false)
   createdAt   DateTime  @default(now())
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -261,6 +305,12 @@ model Conversation {
   workspaceId      String
   widgetId         String?
   status           ConversationStatus @default(AI_HANDLING)
+  channel          ConversationChannel @default(WIDGET)
+  /// Email channel: subject and last inbound Message-ID (for reply threading).
+  emailSubject     String?
+  emailMessageId   String?
+  /// Billing period in which this conversation was counted against the Agency's included AI.
+  platformAiPeriod String?
   visitorId        String
   visitorEmail     String?
   visitorName      String?
@@ -295,6 +345,8 @@ model Message {
   model            String?
   promptTokens     Int?
   completionTokens Int?
+  /// Answered with Bellhop's platform key (counts against the Agency's included AI).
+  platformAi       Boolean       @default(false)
   createdAt        DateTime      @default(now())
   conversation     Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author           User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
@@ -346,4 +398,70 @@ model StripeEvent {
   type        String
   workspaceId String?
   createdAt   DateTime @default(now())
+}
+
+/// Pooled monthly usage per Agency per billing period. Counters only move by conditional UPDATEs, so caps hold under concurrency.
+model UsageQuota {
+  agencyId        String
+  /// Billing-period start, "YYYY-MM-DD" (UTC).
+  period          String
+  aiConversations Int       @default(0)
+  aiCostMicros    Int       @default(0)
+  aiTopups        Int       @default(0)
+  smsUsed         Int       @default(0)
+  smsTopups       Int       @default(0)
+  aiAlert80At     DateTime?
+  aiAlert100At    DateTime?
+  smsAlert100At   DateTime?
+  agency          Workspace @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@id([agencyId, period])
+}
+
+/// Append-only record of metered usage and top-ups. refId makes retries idempotent.
+model UsageLedger {
+  id          String    @id @default(cuid())
+  agencyId    String
+  workspaceId String?
+  period      String
+  kind        UsageKind
+  units       Int       @default(0)
+  costMicros  Int       @default(0)
+  refId       String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([kind, refId])
+  @@index([agencyId, period])
+}
+
+model CustomHostname {
+  id             String    @id @default(cuid())
+  agencyId       String
+  hostname       String    @unique
+  cloudflareId   String?
+  /// Cloudflare hostname status (pending, active, …) and SSL status.
+  status         String    @default("pending")
+  sslStatus      String?
+  ownershipName  String?
+  ownershipValue String?
+  sslTxtName     String?
+  sslTxtValue    String?
+  lastError      String?
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  agency         Workspace @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+}
+
+model SendingDomain {
+  id          String    @id @default(cuid())
+  workspaceId String    @unique
+  domain      String    @unique
+  resendId    String?
+  status      String    @default("not_started")
+  records     Json?
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }

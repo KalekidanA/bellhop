@@ -35,13 +35,24 @@ async function post<T>(path: string, params: Record<string, string | number | un
   return json;
 }
 
-export function createCheckoutSession(p: { workspaceId: string; customerId: string | null; email: string; successUrl: string; cancelUrl: string }) {
+export const agencyConfigured = () => !!(env().STRIPE_SECRET_KEY && env().STRIPE_PRICE_AGENCY);
+
+export function createCheckoutSession(p: {
+  workspaceId: string;
+  customerId: string | null;
+  email: string;
+  successUrl: string;
+  cancelUrl: string;
+  plan?: "PRO" | "AGENCY";
+}) {
+  const plan = p.plan ?? "PRO";
   return post<{ id: string; url: string }>("/checkout/sessions", {
     mode: "subscription",
-    "line_items[0][price]": env().STRIPE_PRICE_PRO,
+    "line_items[0][price]": plan === "AGENCY" ? env().STRIPE_PRICE_AGENCY : env().STRIPE_PRICE_PRO,
     "line_items[0][quantity]": 1,
     client_reference_id: p.workspaceId,
     "metadata[workspaceId]": p.workspaceId,
+    "metadata[plan]": plan,
     "subscription_data[metadata][workspaceId]": p.workspaceId,
     ...(p.customerId ? { customer: p.customerId } : { customer_email: p.email }),
     allow_promotion_codes: "true",
@@ -52,4 +63,30 @@ export function createCheckoutSession(p: { workspaceId: string; customerId: stri
 
 export function createPortalSession(p: { customerId: string; returnUrl: string }) {
   return post<{ id: string; url: string }>("/billing_portal/sessions", { customer: p.customerId, return_url: p.returnUrl });
+}
+
+/** One-time top-up (AI or SMS) for an agency; the webhook applies it once per Checkout Session. */
+export function createTopupCheckout(p: { agencyId: string; customerId: string | null; email: string; kind: "ai" | "sms"; successUrl: string; cancelUrl: string }) {
+  const price = p.kind === "ai" ? env().STRIPE_PRICE_AI_TOPUP : env().STRIPE_PRICE_SMS_TOPUP;
+  if (!price) throw new StripeError("Top-ups aren't set up on this server yet.");
+  return post<{ id: string; url: string }>("/checkout/sessions", {
+    mode: "payment",
+    "line_items[0][price]": price,
+    "line_items[0][quantity]": 1,
+    client_reference_id: p.agencyId,
+    "metadata[workspaceId]": p.agencyId,
+    "metadata[topup]": p.kind,
+    ...(p.customerId ? { customer: p.customerId } : { customer_email: p.email }),
+    success_url: p.successUrl,
+    cancel_url: p.cancelUrl,
+  });
+}
+
+/** Adds one paid client seat ($9/mo) to the agency subscription, prorated. */
+export function addExtraClientSeat(p: { subscriptionId: string; itemId: string | null; current: number; agencyId: string }) {
+  const price = env().STRIPE_PRICE_AGENCY_EXTRA_CLIENT;
+  if (!price) throw new StripeError("Extra client seats aren't set up on this server yet.");
+  const key = `seat:${p.agencyId}:${p.current + 1}`;
+  if (p.itemId) return post(`/subscription_items/${encodeURIComponent(p.itemId)}`, { quantity: p.current + 1, proration_behavior: "create_prorations" }, key);
+  return post("/subscription_items", { subscription: p.subscriptionId, price, quantity: 1, proration_behavior: "create_prorations" }, key);
 }

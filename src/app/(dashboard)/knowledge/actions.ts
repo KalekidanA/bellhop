@@ -1,5 +1,6 @@
 "use server";
 
+import type { Plan } from "@/generated/prisma/enums";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentWorkspace, requireRole } from "@/lib/auth";
@@ -11,7 +12,7 @@ import { normalizeUrl } from "@/lib/knowledge/crawl";
 import { retrieve } from "@/lib/knowledge/retrieve";
 import type { FormState } from "../../(auth)/actions";
 
-async function pagesLeft(workspace: { id: string; plan: "FREE" | "PRO" }, excludeSourceId?: string) {
+async function pagesLeft(workspace: { id: string; plan: Plan }, excludeSourceId?: string) {
   const agg = await db.knowledgeSource.aggregate({
     where: { workspaceId: workspace.id, ...(excludeSourceId ? { NOT: { id: excludeSourceId } } : {}) },
     _sum: { pageCount: true },
@@ -19,7 +20,7 @@ async function pagesLeft(workspace: { id: string; plan: "FREE" | "PRO" }, exclud
   return remainingPages(getPlanLimits(workspace), agg._sum.pageCount ?? 0);
 }
 
-const limitMessage = (workspace: { plan: "FREE" | "PRO" }) =>
+const limitMessage = (workspace: { plan: Plan }) =>
   `You've used all ${getPlanLimits(workspace).knowledgePages} knowledge pages on the Free plan. Remove a source or upgrade to Pro.`;
 
 async function queue(sourceId: string) {

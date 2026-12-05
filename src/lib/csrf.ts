@@ -1,5 +1,5 @@
 /** Cross-origin callers that may POST without our cookies: the widget API and Stripe. */
-export const CSRF_EXEMPT = /^\/api\/(public\/|stripe\/webhook$)/;
+export const CSRF_EXEMPT = /^\/api\/(public\/|stripe\/webhook$|email\/inbound$)/;
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 

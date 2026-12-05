@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { getPlanLimits, widgetActive } from "@/lib/plan";
 import { clientIpFrom, namedLimiter } from "@/lib/rate-limit";
+import { customHostFor } from "@/lib/agency/custom-host";
+import { hostServesWorkspace } from "@/lib/agency/hostnames";
+import { agencyContextFor } from "@/lib/agency/context";
 
 export const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -33,15 +36,24 @@ export async function loadPublicWidget(publicKey: string, req: Request) {
   if (Number(req.headers.get("content-length") ?? 0) > 32_000) return { error: NextResponse.json({ error: "Request too large." }, { status: 413 }) };
   const widget = await db.widget.findUnique({
     where: { publicKey },
-    select: { id: true, workspaceId: true, allowedOrigins: true, createdAt: true, workspace: { select: { plan: true } } },
+    select: { id: true, workspaceId: true, allowedOrigins: true, createdAt: true, workspace: { select: { plan: true, agencyId: true } } },
   });
   if (!widget) return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
+  // On an agency's custom domain, only that agency's own widgets (and its clients') are served.
+  const host = await customHostFor(req.headers.get("host"));
+  if (host && !hostServesWorkspace(host, { id: widget.workspaceId, agencyId: widget.workspace.agencyId })) {
+    return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
+  }
   const origin = req.headers.get("origin");
   const own = new URL(appUrl()).origin;
   if (origin && origin !== own && widget.allowedOrigins.length && !widget.allowedOrigins.includes(origin)) {
     return { error: NextResponse.json({ error: "This site isn't allowed to use this widget." }, { status: 403 }) };
   }
   const cors = corsHeaders(origin, widget.allowedOrigins);
+  if (widget.workspace.agencyId) {
+    const agency = await agencyContextFor(widget.workspaceId);
+    if (!agency?.active) return { error: NextResponse.json({ error: "This widget is paused." }, { status: 403, headers: cors }) };
+  }
   const limits = getPlanLimits(widget.workspace);
   if (limits.widgets !== Infinity) {
     const older = await db.widget.count({
