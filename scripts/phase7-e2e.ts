@@ -57,6 +57,7 @@ async function login(page: Page) {
 async function reset(wsId: string) {
   const [first, ...extra] = await db.widget.findMany({ where: { workspaceId: wsId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   await db.widget.deleteMany({ where: { id: { in: extra.map((w) => w.id) } } });
+  await db.stripeEvent.deleteMany({ where: { OR: [{ workspaceId: wsId }, { id: { startsWith: "evt_" } }] } });
   await db.workspace.update({
     where: { id: wsId },
     data: { plan: "FREE", stripeCustomerId: null, stripeSubscriptionId: null, subscriptionStatus: null, planRenewsAt: null, cancelAtPeriodEnd: false, stripeEventAt: null },
@@ -74,6 +75,7 @@ async function main() {
     await login(page);
 
     await page.goto(`${base}/widget`);
+    await page.getByText("Free includes 1 widget.").waitFor({ timeout: 10_000 }).catch(() => {});
     check(await page.getByText("Free includes 1 widget.").isVisible(), "Free: add widget replaced by upgrade prompt");
     check(await page.getByRole("checkbox", { name: /Powered by Bellhop/ }).isDisabled(), "Free: badge toggle locked");
     check(await page.locator('a[href="/billing"]', { hasText: "Upgrade to Pro" }).first().isVisible(), "Free: upgrade link on /widget");

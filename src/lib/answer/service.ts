@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { chat } from "@/lib/ai/provider";
+import { redactError } from "@/lib/ai/keys";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError } from "@/lib/ai/credentials";
 import { retrieve } from "@/lib/knowledge/retrieve";
 import { notifyEscalation, notifyOfflineIfNobodyHere } from "@/lib/alerts";
@@ -115,7 +116,7 @@ const answering = (g.bellhopAnswering ??= new Map<string, Promise<void>>());
 
 export function generateReply(conversationId: string) {
   const prev = answering.get(conversationId) ?? Promise.resolve();
-  const next = prev.then(() => answer(conversationId)).catch((err) => console.error("[answer]", err instanceof Error ? err.message : err));
+  const next = prev.then(() => answer(conversationId)).catch((err) => console.error("[answer]", redactError(err)));
   answering.set(conversationId, next);
   void next.finally(() => answering.get(conversationId) === next && answering.delete(conversationId));
   return next;

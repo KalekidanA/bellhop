@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { getPlanLimits, widgetActive } from "@/lib/plan";
-import { RateLimiter } from "@/lib/rate-limit";
+import { clientIpFrom, namedLimiter } from "@/lib/rate-limit";
 
 export const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -29,6 +29,8 @@ export async function preflight(req: Request, publicKey: string) {
 
 /** Looks up a widget by public key; rejects origins outside a non-empty allowedOrigins (our own app is always allowed). */
 export async function loadPublicWidget(publicKey: string, req: Request) {
+  if (publicKey.length > 64) return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
+  if (Number(req.headers.get("content-length") ?? 0) > 32_000) return { error: NextResponse.json({ error: "Request too large." }, { status: 413 }) };
   const widget = await db.widget.findUnique({
     where: { publicKey },
     select: { id: true, workspaceId: true, allowedOrigins: true, createdAt: true, workspace: { select: { plan: true } } },
@@ -55,13 +57,7 @@ export async function loadPublicWidget(publicKey: string, req: Request) {
   return { widget, cors };
 }
 
-/** Client IP as set by the nearest proxy (x-real-ip, else the last x-forwarded-for hop). */
-export function clientIp(req: Request) {
-  const real = req.headers.get("x-real-ip")?.trim();
-  if (real) return real;
-  const hops = req.headers.get("x-forwarded-for")?.split(",") ?? [];
-  return hops.at(-1)?.trim() || "local";
-}
+export const clientIp = (req: Request) => clientIpFrom(req.headers);
 
 type Kind = "config" | "message" | "stream" | "typing";
 // [capacity, refill per second] per IP, then per visitor.
@@ -72,13 +68,7 @@ const LIMITS: Record<Kind, { ip: [number, number]; visitor?: [number, number] }>
   typing: { ip: [60, 1], visitor: [20, 0.5] },
 };
 
-const g = globalThis as unknown as { bellhopLimiters?: Map<string, RateLimiter> };
-const limiters = (g.bellhopLimiters ??= new Map());
-const limiter = (name: string, [cap, rate]: [number, number]) => {
-  let l = limiters.get(name);
-  if (!l) limiters.set(name, (l = new RateLimiter(cap, rate)));
-  return l;
-};
+const limiter = namedLimiter;
 
 /** Token-bucket limit per IP and per visitor. Returns a 429 response when exceeded. */
 export function rateLimit(req: Request, kind: Kind, cors: Record<string, string>, visitorId?: string) {

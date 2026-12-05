@@ -11,7 +11,7 @@ import type { FormState } from "../../(auth)/actions";
 const text = (min: number, max: number, label: string) => z.string().trim().min(min, `${label} can't be empty.`).max(max, `${label} is too long.`);
 
 const schema = z.object({
-  widgetId: z.string().min(1),
+  widgetId: z.string().min(1).max(64),
   name: text(1, 60, "Name"),
   botName: text(1, 40, "Bot name"),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a color like #D9572B."),
@@ -76,10 +76,11 @@ export async function addWidget(): Promise<FormState> {
 
 export async function deleteWidget(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
-  const id = String(form.get("widgetId") ?? "");
+  const id = z.string().min(1).max(64).safeParse(form.get("widgetId"));
+  if (!id.success) return { error: "Widget not found." };
   const count = await db.widget.count({ where: { workspaceId: workspace.id } });
   if (count <= 1) return { error: "Keep at least one widget." };
-  const { count: deleted } = await db.widget.deleteMany({ where: { id, workspaceId: workspace.id } });
+  const { count: deleted } = await db.widget.deleteMany({ where: { id: id.data, workspaceId: workspace.id } });
   if (!deleted) return { error: "Widget not found." };
   revalidatePath("/widget");
   return { ok: "Widget deleted." };

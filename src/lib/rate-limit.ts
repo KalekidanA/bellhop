@@ -40,3 +40,26 @@ export class RateLimiter {
     return this.buckets.size;
   }
 }
+
+const g = globalThis as unknown as { bellhopLimiters?: Map<string, RateLimiter> };
+const limiters = (g.bellhopLimiters ??= new Map());
+
+/** Process-wide limiter by name (survives dev hot reloads). */
+export function namedLimiter(name: string, [capacity, perSecond]: [number, number]) {
+  let l = limiters.get(name);
+  if (!l) limiters.set(name, (l = new RateLimiter(capacity, perSecond)));
+  return l;
+}
+
+/**
+ * Client IP as set by the nearest proxy. TRUSTED_IP_HEADER (e.g. cf-connecting-ip behind Cloudflare)
+ * wins when set; else x-real-ip (Railway, Vercel), else the last x-forwarded-for hop.
+ */
+export function clientIpFrom(headers: Headers, trusted = process.env.TRUSTED_IP_HEADER) {
+  const pick = trusted ? headers.get(trusted.trim().toLowerCase())?.trim() : undefined;
+  if (pick) return pick;
+  const real = headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const hops = headers.get("x-forwarded-for")?.split(",") ?? [];
+  return hops.at(-1)?.trim() || "local";
+}

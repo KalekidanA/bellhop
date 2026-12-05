@@ -1,3 +1,4 @@
+import { redactError } from "@/lib/ai/keys";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { parseStripeEvent, verifyStripeSignature } from "@/lib/billing/stripe-events";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     const result = await handleStripeEvent(event);
     return NextResponse.json({ received: true, result });
   } catch (e) {
-    console.error("stripe webhook failed", event.id, event.type, e instanceof Error ? e.message : e);
+    console.error("stripe webhook failed", event.id, event.type, redactError(e));
     return NextResponse.json({ error: "Processing failed." }, { status: 500 });
   }
 }

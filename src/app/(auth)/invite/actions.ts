@@ -6,9 +6,11 @@ import { createSession, getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { hashPassword, hmacToken } from "@/lib/tokens";
+import { authRateLimited } from "@/lib/auth-limits";
 import type { FormState } from "../actions";
 
 async function findInvite(token: string) {
+  if (!token || token.length > 100) return null;
   const invite = await db.invite.findUnique({
     where: { tokenHash: hmacToken(env().SESSION_SECRET, token) },
     include: { workspace: { select: { id: true, name: true } } },
@@ -38,8 +40,9 @@ async function claim(inviteId: string, userId: string, workspaceId: string, role
 }
 
 export async function acceptInvite(_: FormState, form: FormData): Promise<FormState> {
-  const token = String(form.get("token") ?? "");
-  const invite = await findInvite(token);
+  const limited = await authRateLimited("token");
+  if (limited) return { error: limited };
+  const invite = await findInvite(String(form.get("token") ?? ""));
   if (!invite) return { error: "This invite has expired or was already used." };
   const session = await getSession();
   if (!session) return { error: "Log in first." };
@@ -52,7 +55,7 @@ export async function acceptInvite(_: FormState, form: FormData): Promise<FormSt
 }
 
 const newAccount = z.object({
-  token: z.string().min(1),
+  token: z.string().min(1).max(100),
   name: z.string().trim().min(1, "Tell us your name.").max(100),
   password: z.string().min(8, "Password must be at least 8 characters.").max(200),
 });
@@ -60,6 +63,8 @@ const newAccount = z.object({
 export async function acceptInviteWithSignup(_: FormState, form: FormData): Promise<FormState> {
   const parsed = newAccount.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const limited = await authRateLimited("token");
+  if (limited) return { error: limited };
   const invite = await findInvite(parsed.data.token);
   if (!invite) return { error: "This invite has expired or was already used." };
   if (await db.user.findUnique({ where: { email: invite.email }, select: { id: true } })) {
