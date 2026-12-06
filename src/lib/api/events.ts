@@ -5,7 +5,7 @@ import { appUrl } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
 import { openString } from "@/lib/crypto";
 import { redactError } from "@/lib/ai/keys";
-import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { pinnedRequest } from "@/lib/knowledge/fetch";
 import { messageSelect } from "@/lib/messages";
 import { serializeConversation, serializeMessage } from "./serialize";
 import { attemptDelivery, DELIVERY_TIMEOUT_MS, eventBody, type EventType, type PostResult } from "./webhook-delivery";
@@ -56,9 +56,9 @@ export async function emitMessageEvent(workspaceId: string, messageId: string) {
 }
 
 async function post(url: string, headers: Record<string, string>, body: string): Promise<PostResult> {
-  await assertPublicHost(new URL(url));
-  const res = await fetch(url, { method: "POST", body, headers, redirect: "manual", signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS) });
-  await res.body?.cancel();
+  // Pinned to the address that was checked, so DNS can't be re-pointed at a private host in between.
+  const res = await pinnedRequest(new URL(url), { method: "POST", body, headers, signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS) });
+  res.body.resume();
   return { status: res.status };
 }
 

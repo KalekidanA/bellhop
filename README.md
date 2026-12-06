@@ -115,7 +115,7 @@ Add and verify the sending domain (e.g. `ostel.thalorlabs.app`) with the SPF/DKI
 docker build -t ostel .
 docker run -p 3000:3000 --env-file .env ostel
 ```
-The image runs `prisma migrate deploy` and then the standalone Next server on port 3000. With `OSTEL_ROLE=worker` the same image runs the background worker instead (crawling, indexing, alert/report/weekly emails, SMS, pushes, webhook deliveries).
+The image runs `prisma migrate deploy` and then the standalone Next server on port 3000, as the unprivileged `node` user. In production the web server and the worker refuse to start (exit 1, reasons in the log) if `APP_URL` isn't a public https URL, `ENCRYPTION_KEY` isn't 32 bytes, `SESSION_SECRET` is under 32 characters, or a local-test variable (`ALLOW_PRIVATE_CRAWL`, `OSTEL_FAKE_*`) is set; missing Resend/Stripe/`DEMO_WIDGET_KEY` only log a warning. Optional build arg `APP_URL` (default `https://ostel.thalorlabs.app`) is used only for the few prerendered pages. With `OSTEL_ROLE=worker` the same image runs the background worker instead (crawling, indexing, alert/report/weekly emails, SMS, pushes, webhook deliveries).
 
 On **Railway**: New project → Deploy from GitHub (it picks up the Dockerfile) → add a pgvector Postgres → set the env vars above → add the custom domain. Then add a **second service from the same repo** named `worker`, with the same variables plus `OSTEL_ROLE=worker` (no domain, no healthcheck path). Run one web instance to start with (rate limits and the widget config cache are per process); replicas work because realtime fans out through Postgres. Health check path for the web service: `/api/health`.
 
@@ -203,6 +203,6 @@ export function verifyOstel(secret, rawBody, header, toleranceSec = 300) {
 - Two-step login: RFC 6238 TOTP (SHA-1, 6 digits, 30 s, ±1 step, each step once) set up at `/security` with a QR code or a typed key; secret sealed with `ENCRYPTION_KEY`; 10 single-use backup codes (HMAC-hashed). Required for owners of paid workspaces after a 7-day grace period. "Remember this device" = 30-day HMAC cookie (signed with `SESSION_SECRET`, bound to the user and the current setup). Re-entering a code (every 15 min) is needed for the AI Key, Billing and Developers pages and their actions. Lost phone + codes: the code screen sends a request to `SUPPORT_EMAIL`; after confirming by email, run `npx tsx scripts/reset-two-step.ts <email>` (turns it off and signs that user out everywhere).
 - API keys (`ostk_…`): 192 random bits, only a SHA-256 hash stored, shown once, redacted from logs by `redactSecrets`.
 - Headers: `X-Frame-Options: DENY`/`frame-ancestors 'none'`, `nosniff`, strict referrer policy, HSTS in production.
-- SSRF: crawler, webhooks and Slack URLs are checked against private/loopback/link-local IPs on every hop.
+- SSRF: crawler, webhooks and Slack URLs are checked against private/loopback/link-local IPs (incl. IPv4-mapped/NAT64 IPv6) on every hop, and each connection is pinned to the address that passed the check (no DNS rebinding).
 
 See `DECISIONS.md` for the reasoning behind these choices and `PROGRESS.md` for the build log.

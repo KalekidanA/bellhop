@@ -5,6 +5,10 @@ import type { Instrumentation } from "next";
 // in development that is the default unless OSTEL_WORKER=off.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const { exitOnBadProductionEnv } = await import("./lib/env");
+    exitOnBadProductionEnv("web");
+  }
   const mode = process.env.OSTEL_WORKER ?? (process.env.NODE_ENV === "production" ? "off" : "inline");
   if (mode !== "inline") return;
   const [{ startWorker }, { loadJobHandlers, startSchedulers, workerOptions }] = await Promise.all([import("./lib/jobs"), import("./lib/worker/handlers")]);

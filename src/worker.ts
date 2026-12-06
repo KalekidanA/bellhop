@@ -4,9 +4,11 @@ import { startWorker } from "@/lib/jobs";
 import { log } from "@/lib/log";
 import { loadJobHandlers, startSchedulers, workerOptions } from "@/lib/worker/handlers";
 import { db } from "@/lib/db";
+import { exitOnBadProductionEnv } from "@/lib/env";
 
 
 async function main() {
+  if (process.env.NODE_ENV === "production") exitOnBadProductionEnv("worker");
   const handlers = await loadJobHandlers();
   const opts = workerOptions();
   const stop = startWorker(handlers, opts);

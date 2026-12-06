@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
-import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { assertPublicHost, pinnedPost } from "@/lib/knowledge/fetch";
 import { parseSubscription, sendPush, type VapidConfig } from "./webpush";
 
 export type PushKind = "needs_human" | "message";
@@ -71,7 +71,7 @@ export async function fanOutPush({ conversationId = "", kind }: Record<string, s
 }
 
 /** Job: one device. Expired subscriptions are deleted; other failures throw so the job retries. */
-export async function deliverPush({ subscriptionId = "", title = "", body, url, tag }: Record<string, string>, fetchImpl: typeof fetch = fetch) {
+export async function deliverPush({ subscriptionId = "", title = "", body, url, tag }: Record<string, string>, fetchImpl: typeof fetch = pinnedPost) {
   const vapid = vapidConfig();
   const sub = await db.pushSubscription.findUnique({ where: { id: subscriptionId } });
   if (!vapid || !sub) return;
