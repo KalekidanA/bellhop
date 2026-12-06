@@ -77,6 +77,7 @@ describe("step-up", () => {
     ["src/app/(dashboard)/ai-key/actions.ts", ["connectOpenRouter", "saveManualKey", "updateAiSettings", "disconnectAi"]],
     ["src/app/(dashboard)/billing/actions.ts", ["startCheckout", "openPortal", "buyTopup"]],
     ["src/app/(dashboard)/developers/actions.ts", ["createApiKey"]],
+    ["src/app/(dashboard)/settings/actions.ts", ["deleteWorkspaceAction"]],
   ];
   for (const [file, fns] of guarded)
     for (const fn of fns)

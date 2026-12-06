@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getCurrentWorkspace, requireRole, requireUser } from "@/lib/auth";
+import { getCurrentWorkspace, requireRole, requireUser, stepUpError } from "@/lib/auth";
+import { deleteWorkspace } from "@/lib/workspace-delete";
+import { confirmsName } from "@/lib/workspace-delete-rules";
 import { db } from "@/lib/db";
 import { createWorkspace } from "@/lib/workspace";
 import { getPlanLimits } from "@/lib/plan";
@@ -61,6 +63,18 @@ export async function switchWorkspace(form: FormData) {
   // From a push notification: open that chat after switching.
   const c = String(form.get("c") ?? "");
   redirect(member && /^[\w-]{1,40}$/.test(c) ? `/inbox?c=${c}` : "/inbox");
+}
+
+export async function deleteWorkspaceAction(_: FormState, form: FormData): Promise<FormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
+  const { workspace, session } = await requireRole("OWNER");
+  if (!confirmsName(form.get("confirm"), workspace.name)) return { error: `Type the workspace name (${workspace.name}) to confirm.` };
+  const result = await deleteWorkspace(workspace.id);
+  if ("error" in result) return { error: result.error };
+  await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: null } });
+  revalidatePath("/", "layout");
+  redirect("/inbox");
 }
 
 // ---- Alert channels (Phase 5) ----

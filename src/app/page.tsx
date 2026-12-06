@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import Script from "next/script";
 import { headers } from "next/headers";
@@ -297,7 +298,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
       <footer className="flex flex-col gap-2 border-t border-line py-8 text-xs text-stone sm:flex-row sm:justify-between">
         <span>Ostel by Thalor Labs</span>
-        <span>ostel.thalorlabs.app</span>
+        <span className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href="/docs/api" className="hover:underline">
+            API
+          </Link>
+          <Link href="/terms" className="hover:underline">
+            Terms
+          </Link>
+          <Link href="/privacy" className="hover:underline">
+            Privacy
+          </Link>
+          <a href="mailto:support@thalorlabs.app" className="hover:underline">
+            support@thalorlabs.app
+          </a>
+        </span>
       </footer>
 
       {demoKey && <Script src={widgetScriptPath()} data-key={demoKey} strategy="afterInteractive" />}

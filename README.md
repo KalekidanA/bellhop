@@ -1,6 +1,6 @@
 # Ostel by Thalor Labs
 
-Your website's front desk: AI answers grounded in your own docs, plus a live shared inbox. $19/mo flat, unlimited seats, bring your own AI key.
+Your website's front desk: AI answers grounded in your own docs, plus a live shared inbox. Flat monthly price, unlimited seats. Free, Pro $29, Business $89 and Agency $249 (founding members $21 / $72 / $199).
 
 Next.js 16 (App Router) · PostgreSQL + pgvector · Prisma 7 · SSE over Postgres LISTEN/NOTIFY · Stripe · Resend. One Node server, no Redis, no separate worker.
 

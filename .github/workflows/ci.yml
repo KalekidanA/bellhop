@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Schema drift check (hand-written migrations vs schema.prisma)
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script --exit-code
       - name: Widget size check (< 25KB gzipped)
         run: npm run widget
       - run: npm run typecheck

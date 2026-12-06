@@ -217,3 +217,8 @@
 
 ## Launch pass: live widget availability (Dec 6)
 - Phase 18's 60s config cache also froze `teamOnline` / `aiAvailable`, so offline email capture could be up to a minute late. Appearance stays cached 60s; availability is now computed per request with its own ≤5s per-workspace cache (`widgetAvailability`), cleared when an AI key is saved, removed, fails or recovers. Browser `max-age` 60 → 5.
+
+## Launch pass: legal pages, workspace deletion, drift check (Dec 6)
+- `/terms` and `/privacy` (plain-language drafts, `src/components/legal-page.tsx`, contact support@thalorlabs.app, Virginia law); linked from the landing footer, signup ("By creating an account you agree…") and the sitemap. Marked for the owner to have reviewed by a lawyer before taking money at scale.
+- Settings → Delete workspace (OWNER, step-up, type the name). Blocked while a Stripe subscription can still bill (active/trialing/past_due/unpaid/incomplete) or an agency still has clients. Removes custom hostnames / sending domain from Cloudflare/Resend best effort, then deletes (all workspace tables cascade). Billing records without FKs (UsageLedger, FoundingSlot, StripeEvent) are kept.
+- CI: `prisma migrate diff --from-config-datasource --to-schema … --exit-code` after `migrate deploy`, since migrations are hand-written in the sandbox (no schema engine here).

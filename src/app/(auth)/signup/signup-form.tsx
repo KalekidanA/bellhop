@@ -34,6 +34,17 @@ export function SignupForm({ referral, plan, planNote, site }: { referral?: stri
       <SubmitButton className="w-full" pendingText="Creating account…">
         Create account
       </SubmitButton>
+      <p className="text-center text-xs text-stone">
+        By creating an account you agree to the{" "}
+        <Link href="/terms" className="underline underline-offset-2">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="underline underline-offset-2">
+          Privacy Policy
+        </Link>
+        .
+      </p>
       <p className="text-center text-sm text-stone">
         Already have an account?{" "}
         <Link href="/login" className="text-ink underline underline-offset-2">

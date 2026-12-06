@@ -3,7 +3,8 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { setWeeklySummary, switchWorkspace } from "./actions";
-import { ProfileForm, WorkspaceForm } from "./forms";
+import { DeleteWorkspaceForm, ProfileForm, WorkspaceForm } from "./forms";
+import { deleteBlocker } from "@/lib/workspace-delete-rules";
 import { AlertChannels, NotificationSettings } from "./alerts";
 import { SavedReplies } from "./saved-replies";
 import { db } from "@/lib/db";
@@ -15,13 +16,15 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { workspace, user, membership, memberships } = await getCurrentWorkspace();
-  const [channels, savedReplies] = await Promise.all([
+  const isOwner = membership.role === "OWNER";
+  const [channels, savedReplies, clientCount] = await Promise.all([
     db.alertChannel.findMany({
       where: { workspaceId: workspace.id },
       orderBy: { createdAt: "asc" },
       select: { id: true, kind: true, target: true, onEscalation: true, onLowConfidence: true, onOfflineMessage: true },
     }),
     db.savedReply.findMany({ where: { workspaceId: workspace.id }, orderBy: { title: "asc" }, select: { id: true, title: true, content: true } }),
+    isOwner ? db.workspace.count({ where: { agencyId: workspace.id } }) : 0,
   ]);
   return (
     <>
@@ -97,6 +100,18 @@ export default async function SettingsPage() {
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+        {isOwner && (
+          <section id="delete" className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
+            <h2 className="mb-1 text-lg">Delete workspace</h2>
+            <p className="mb-4 text-sm text-stone">
+              Deletes {workspace.name} for everyone: chats, knowledge, widgets, AI key, team access and settings. The chat stops working on your website. This can&apos;t be undone.
+            </p>
+            <DeleteWorkspaceForm
+              name={workspace.name}
+              blocker={deleteBlocker({ stripeSubscriptionId: workspace.stripeSubscriptionId, subscriptionStatus: workspace.subscriptionStatus, clientCount })}
+            />
           </section>
         )}
       </div>
