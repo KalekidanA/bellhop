@@ -42,6 +42,8 @@ function pickEvents(form: FormData) {
 }
 
 export async function addEndpoint(_: DevFormState, form: FormData): Promise<DevFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const url = String(form.get("url") ?? "").trim().slice(0, 2000);
   const problem = await webhookUrlError(url);
@@ -72,6 +74,8 @@ export async function updateEndpoint(_: DevFormState, form: FormData): Promise<D
 }
 
 export async function rotateEndpointSecret(_: DevFormState, form: FormData): Promise<DevFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const e = await db.webhookEndpoint.findFirst({ where: { id: formId(form), workspaceId: workspace.id } });
   if (!e) return { error: "Webhook not found." };

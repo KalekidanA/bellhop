@@ -88,6 +88,23 @@ describe.skipIf(!hasDb)("job queue (database)", () => {
     expect((await claimJob())?.id).toBe(b);
   });
 
+  it("keeps a long-running job's lock fresh, so it is never re-claimed as stale", async () => {
+    const id = await job("index_source", { sourceId: "s_long" }, { concurrencyKey: "crawl:ws_long" });
+    const claimed = await claimJob();
+    expect(claimed?.id).toBe(id);
+    // Pretend the claim happened 20 minutes ago (past STALE_MINUTES).
+    await db.job.update({ where: { id }, data: { lockedAt: new Date(Date.now() - 20 * 60_000) } });
+    let reclaimed: string | undefined;
+    await runJob(claimed!, {
+      index_source: async () => {
+        await new Promise((r) => setTimeout(r, 120));
+        reclaimed = (await claimJob())?.id;
+      },
+    }, { refreshMs: 30 });
+    expect(reclaimed).not.toBe(id);
+    expect((await db.job.findUniqueOrThrow({ where: { id } })).status).toBe("DONE");
+  });
+
   it("concurrent claims hand each job to exactly one worker", async () => {
     const ids = await Promise.all(Array.from({ length: 10 }, (_, i) => job("deliver_alert", { t: `c${i}` })));
     const claimed = (await Promise.all(Array.from({ length: 10 }, () => claimJob()))).map((j) => j?.id);

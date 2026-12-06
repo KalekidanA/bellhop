@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { getSession, stepUpNeeded, twoFactorFor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { agencyContextFor } from "@/lib/agency/context";
 import { toCsv } from "@/lib/agency/csv";
@@ -13,6 +13,10 @@ const MAX_CONVERSATIONS = 5_000;
 export async function GET(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Log in first." }, { status: 401 });
+  // Same two-step rules as the dashboard: owners past their grace period are blocked; exports need a fresh code.
+  const memberships = await db.membership.findMany({ where: { userId: session.userId }, select: { role: true, workspace: { select: { plan: true } } } });
+  if ((await twoFactorFor(session.user, memberships)).state === "blocked") return NextResponse.json({ error: "Turn on two-step login first." }, { status: 403 });
+  if (await stepUpNeeded()) return NextResponse.redirect(new URL("/agency?confirm=export", req.url), 303);
   const url = new URL(req.url);
   const parsed = z.object({ workspaceId: z.string().min(1).max(64), kind: z.enum(["transcripts", "emails"]) }).safeParse(Object.fromEntries(url.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Bad request." }, { status: 400 });

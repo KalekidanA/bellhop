@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, stepUpError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl, env } from "@/lib/env";
 import { linkEmail, sendEmail } from "@/lib/email";
@@ -19,6 +20,8 @@ const inviteSchema = z.object({
 });
 
 export async function inviteMember(_: FormState, form: FormData): Promise<FormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace, user } = await requireRole("ADMIN");
   const parsed = inviteSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
@@ -76,6 +79,7 @@ export async function removeMember(form: FormData) {
 }
 
 export async function changeRole(form: FormData) {
+  if (await stepUpError()) redirect("/team");
   const { workspace } = await requireRole("OWNER");
   const role = z.enum(["ADMIN", "AGENT"]).safeParse(form.get("role"));
   if (!role.success) return;

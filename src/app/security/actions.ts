@@ -7,7 +7,7 @@ import { markSteppedUp, requireUser } from "@/lib/auth";
 import { authRateLimited } from "@/lib/auth-limits";
 import { db } from "@/lib/db";
 import { safeNext } from "@/lib/safe-next";
-import { beginSetup, confirmSetup, disableTwoFactor, regenerateBackupCodes, verifySecondFactor } from "@/lib/two-factor";
+import { beginSetup, confirmSetup, disableTwoFactor, regenerateBackupCodes, secondFactorLocked, verifySecondFactor } from "@/lib/two-factor";
 import { deviceCookieName, twoFactorRequired } from "@/lib/two-factor-rules";
 
 export type SecurityState = { error?: string; ok?: string; codes?: string[] } | undefined;
@@ -17,6 +17,8 @@ const BAD_CODE = "That code didn't work. Use the newest code in your app, or a b
 async function checkCode(userId: string, form: FormData) {
   const limited = await authRateLimited("twofactor", userId);
   if (limited) return limited;
+  const locked = await secondFactorLocked(userId);
+  if (locked) return locked;
   const code = String(form.get("code") ?? "").trim().slice(0, 64);
   return code && (await verifySecondFactor(userId, code)) ? null : BAD_CODE;
 }

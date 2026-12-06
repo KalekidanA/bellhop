@@ -76,8 +76,14 @@ export async function claimJob({ heavy = true }: { heavy?: boolean } = {}): Prom
 }
 
 /** Runs one claimed job: DONE on success, re-queued with back-off on failure, DEAD once out of attempts. */
-export async function runJob(job: JobRow, handlers: Record<string, Handler>) {
+/** While a job runs, its lock is refreshed this often, so a long crawl is never mistaken for a stale one (STALE_MINUTES). */
+export const LOCK_REFRESH_MS = 60_000;
+
+export async function runJob(job: JobRow, handlers: Record<string, Handler>, { refreshMs = LOCK_REFRESH_MS }: { refreshMs?: number } = {}) {
   const started = Date.now();
+  const keepAlive = setInterval(() => {
+    db.job.updateMany({ where: { id: job.id, status: "RUNNING" }, data: { lockedAt: new Date() } }).catch(() => {});
+  }, refreshMs);
   try {
     const handler = handlers[job.kind];
     if (!handler) throw new Error(`Unknown job kind ${job.kind}`);
@@ -96,6 +102,8 @@ export async function runJob(job: JobRow, handlers: Record<string, Handler>) {
       },
     });
     log[dead ? "error" : "warn"](dead ? "job.dead" : "job.retry", { id: job.id, kind: job.kind, attempts: job.attempts, error: redactError(err) });
+  } finally {
+    clearInterval(keepAlive);
   }
 }
 

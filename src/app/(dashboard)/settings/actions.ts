@@ -84,6 +84,8 @@ export type AlertFormState = { error?: string; ok?: string; secret?: string } | 
 const SLACK_URL = /^https:\/\/hooks\.slack\.com\/services\/[\w/]+$/;
 
 export async function addAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const kind = z.enum(["EMAIL", "WEBHOOK", "SLACK"]).safeParse(form.get("kind"));
   const target = String(form.get("target") ?? "").trim();
@@ -118,6 +120,8 @@ export async function deleteAlertChannel(form: FormData) {
 }
 
 export async function rotateWebhookSecret(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id, kind: "WEBHOOK" } });
   if (!channel) return { error: "Webhook not found." };

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  lockedMessage,
+  lockoutMs,
   deviceRemembered,
   enforcement,
   hashBackupCode,
@@ -65,6 +67,21 @@ describe("backup codes", () => {
   });
 });
 
+describe("code lockout", () => {
+  it("locks on every 5th wrong code: 15 min, doubling, max 24 h", () => {
+    expect(lockoutMs(4)).toBe(0);
+    expect(lockoutMs(5)).toBe(15 * 60_000);
+    expect(lockoutMs(6)).toBe(0);
+    expect(lockoutMs(10)).toBe(30 * 60_000);
+    expect(lockoutMs(15)).toBe(60 * 60_000);
+    expect(lockoutMs(100)).toBe(24 * 3_600_000);
+  });
+  it("says how long to wait", () => {
+    expect(lockedMessage(new Date(now.getTime() + 15 * 60_000), now)).toMatch(/15 minutes/);
+    expect(lockedMessage(new Date(now.getTime() + 4 * 3_600_000), now)).toMatch(/4 hours/);
+  });
+});
+
 describe("step-up", () => {
   it("stays fresh for 15 minutes", () => {
     expect(stepUpFresh(null, now)).toBe(false);
@@ -76,8 +93,9 @@ describe("step-up", () => {
   const guarded: [string, string[]][] = [
     ["src/app/(dashboard)/ai-key/actions.ts", ["connectOpenRouter", "saveManualKey", "updateAiSettings", "disconnectAi"]],
     ["src/app/(dashboard)/billing/actions.ts", ["startCheckout", "openPortal", "buyTopup"]],
-    ["src/app/(dashboard)/developers/actions.ts", ["createApiKey"]],
-    ["src/app/(dashboard)/settings/actions.ts", ["deleteWorkspaceAction"]],
+    ["src/app/(dashboard)/developers/actions.ts", ["createApiKey", "addEndpoint", "rotateEndpointSecret"]],
+    ["src/app/(dashboard)/settings/actions.ts", ["deleteWorkspaceAction", "addAlertChannel", "rotateWebhookSecret"]],
+    ["src/app/(dashboard)/team/actions.ts", ["inviteMember", "changeRole"]],
   ];
   for (const [file, fns] of guarded)
     for (const fn of fns)

@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { openString, sealString } from "@/lib/crypto";
 import { newTotpSecret, verifyTotp } from "@/lib/totp";
-import { hashBackupCode, looksLikeTotp, newBackupCodes } from "@/lib/two-factor-rules";
+import { hashBackupCode, lockedMessage, lockoutMs, looksLikeTotp, newBackupCodes } from "@/lib/two-factor-rules";
+import { sendEmail } from "@/lib/email";
 
 const aad = (userId: string) => `totp:${userId}`;
 const secret = () => env().SESSION_SECRET;
@@ -43,10 +44,47 @@ export async function confirmSetup(userId: string, code: string, now = new Date(
 
 export const regenerateBackupCodes = (userId: string) => replaceBackupCodes(userId);
 
-/** Accepts a 6-digit app code (each step once) or an unused backup code (single use). */
+/** Error to show when code entry is paused after repeated wrong codes, else null. */
+export async function secondFactorLocked(userId: string, now = new Date()) {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { twoFactorLockedUntil: true } });
+  return u?.twoFactorLockedUntil && u.twoFactorLockedUntil > now ? lockedMessage(u.twoFactorLockedUntil, now) : null;
+}
+
+/** Accepts a 6-digit app code (each step once) or an unused backup code (single use). Wrong codes count toward a lockout. */
 export async function verifySecondFactor(userId: string, code: string, now = new Date()): Promise<"totp" | "backup" | null> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { totpSecret: true, totpLastStep: true, totpEnabledAt: true } });
+  const user = await db.user.findUnique({ where: { id: userId }, select: { totpSecret: true, totpLastStep: true, totpEnabledAt: true, twoFactorLockedUntil: true } });
   if (!user?.totpSecret || !user.totpEnabledAt) return null;
+  if (user.twoFactorLockedUntil && user.twoFactorLockedUntil > now) return null;
+  const kind = await checkSecondFactor(userId, user, code, now);
+  if (kind) await db.user.update({ where: { id: userId }, data: { twoFactorFailures: 0, twoFactorLockedUntil: null } });
+  else await recordFailure(userId, now);
+  return kind;
+}
+
+async function recordFailure(userId: string, now: Date) {
+  // Atomic increment, so concurrent guesses can't share one count.
+  const { twoFactorFailures: failures, email } = await db.user.update({
+    where: { id: userId },
+    data: { twoFactorFailures: { increment: 1 } },
+    select: { twoFactorFailures: true, email: true },
+  });
+  const ms = lockoutMs(failures);
+  if (!ms) return;
+  await db.user.update({ where: { id: userId }, data: { twoFactorLockedUntil: new Date(now.getTime() + ms) } });
+  await sendEmail({
+    to: email,
+    subject: "Someone entered wrong sign-in codes",
+    text: `There were ${failures} wrong two-step codes in a row on your Ostel account, so code entry is paused for a while.\n\nIf this was you, wait and try again with the newest code in your authenticator app. If it wasn't, someone may know your password: change it now, and contact support.`,
+  }).catch((e) => console.error("[2fa] lock email failed", e instanceof Error ? e.message : e));
+}
+
+async function checkSecondFactor(
+  userId: string,
+  user: { totpSecret: string | null; totpLastStep: number | null },
+  code: string,
+  now: Date,
+): Promise<"totp" | "backup" | null> {
+  if (!user.totpSecret) return null;
   if (looksLikeTotp(code)) {
     const step = verifyTotp(openString(user.totpSecret, aad(userId)), code, { nowMs: now.getTime(), lastStep: user.totpLastStep });
     if (step === null) return null;

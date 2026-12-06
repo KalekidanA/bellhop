@@ -8,7 +8,7 @@ One ordered list of everything to do by hand before Ostel goes public. It replac
 - [ ] **Thalor Labs LLC** (if you're forming it): once it exists, update the Stripe business name and the "Thalor Labs" wording in the Terms.
 
 ## 1. Code
-- [ ] Merge the pull request into `main`. CI must be green: tests, production build, and the migration drift check.
+- [ ] Merge the pull request into `main`. CI must be green: tests, production build, and the migration drift check. The web service runs new migrations on start, up to `20261206700000_two_step_lockout`.
 
 ## 2. Database (Neon recommended)
 - [ ] Create a Postgres 16 project. Pooled string (host has `-pooler`) → `DATABASE_URL`; direct string → `DIRECT_DATABASE_URL`.

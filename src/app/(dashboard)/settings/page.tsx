@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { canManage, getCurrentWorkspace } from "@/lib/auth";
+import { canManage, getCurrentWorkspace, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { setWeeklySummary, switchWorkspace } from "./actions";
 import { DeleteWorkspaceForm, ProfileForm, WorkspaceForm } from "./forms";
 import { deleteBlocker } from "@/lib/workspace-delete-rules";
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const { workspace, user, membership, memberships } = await getCurrentWorkspace();
   const isOwner = membership.role === "OWNER";
+  const needStepUp = (canManage(membership.role) || isOwner) && (await stepUpNeeded());
   const [channels, savedReplies, clientCount] = await Promise.all([
     db.alertChannel.findMany({
       where: { workspaceId: workspace.id },
@@ -64,7 +66,12 @@ export default async function SettingsPage() {
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-1 text-lg">Alerts</h2>
           <p className="mb-4 text-sm text-stone">Where to send escalations, low-confidence answers and messages that arrive while nobody is online.</p>
-          <AlertChannels channels={channels} manage={canManage(membership.role)} slackAllowed={getPlanLimits(workspace).slackAlerts} />
+          {canManage(membership.role) && needStepUp && (
+            <div className="mb-4">
+              <StepUpCard next="/settings" what="where your alerts go" autoFocus={false} />
+            </div>
+          )}
+          <AlertChannels channels={channels} manage={canManage(membership.role) && !needStepUp} slackAllowed={getPlanLimits(workspace).slackAlerts} />
         </section>
         <section className="rounded-xl border border-line bg-card p-5">
           <h2 className="mb-4 text-lg">Profile</h2>
@@ -108,10 +115,14 @@ export default async function SettingsPage() {
             <p className="mb-4 text-sm text-stone">
               Deletes {workspace.name} for everyone: chats, knowledge, widgets, AI key, team access and settings. The chat stops working on your website. This can&apos;t be undone.
             </p>
+            {needStepUp ? (
+              <StepUpCard next="/settings#delete" what="your workspace" autoFocus={false} />
+            ) : (
             <DeleteWorkspaceForm
               name={workspace.name}
               blocker={deleteBlocker({ stripeSubscriptionId: workspace.stripeSubscriptionId, subscriptionStatus: workspace.subscriptionStatus, clientCount })}
             />
+            )}
           </section>
         )}
       </div>

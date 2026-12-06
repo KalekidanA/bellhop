@@ -67,3 +67,16 @@ export const hashBackupCode = (secret: string, userId: string, code: string) =>
   createHmac("sha256", secret).update(`backup:${userId}:${normalizeBackupCode(code)}`).digest("hex");
 
 export const looksLikeTotp = (code: string) => /^\d{6}$/.test(code.replace(/\s/g, ""));
+
+/** Every 5th wrong code in a row locks code entry: 15 min, then 30, 60… up to 24 h. 0 = no lock. */
+export const LOCK_EVERY = 5;
+export function lockoutMs(failures: number) {
+  if (failures <= 0 || failures % LOCK_EVERY !== 0) return 0;
+  return Math.min(15 * 60_000 * 2 ** (failures / LOCK_EVERY - 1), 24 * 3_600_000);
+}
+
+export function lockedMessage(until: Date, now: Date) {
+  const mins = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 60_000));
+  const wait = mins >= 90 ? `${Math.round(mins / 60)} hours` : `${mins} minute${mins === 1 ? "" : "s"}`;
+  return `Too many wrong codes. For your safety, code entry is paused for ${wait}.`;
+}

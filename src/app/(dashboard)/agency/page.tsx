@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { switchWorkspace } from "../settings/actions";
-import { getCurrentWorkspace, canManage } from "@/lib/auth";
+import { getCurrentWorkspace, canManage, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { clientActive, clientLimit, getPlanLimits, PLAN_PRICE } from "@/lib/plan";
@@ -66,7 +67,7 @@ function Records({ rows }: { rows: { type: string; name: string; value: string }
   );
 }
 
-export default async function AgencyPage() {
+export default async function AgencyPage({ searchParams }: { searchParams: Promise<{ confirm?: string }> }) {
   const { workspace, membership, user } = await getCurrentWorkspace();
   const agency = await agencyContextFor(workspace.id);
   if (!agency) {
@@ -109,6 +110,7 @@ export default async function AgencyPage() {
         }
       />
       <div className="max-w-3xl space-y-6">
+        {(await searchParams).confirm === "export" && (await stepUpNeeded()) && <StepUpCard next="/agency" what="your chat exports" />}
         {!agency.active && (
           <p role="alert" className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
             This client is paused because the agency is over its client limit. Its widgets and inbox address are off until a seat is free.

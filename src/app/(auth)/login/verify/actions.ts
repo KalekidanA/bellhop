@@ -6,7 +6,7 @@ import { authRateLimited } from "@/lib/auth-limits";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { safeNext } from "@/lib/safe-next";
-import { verifySecondFactor } from "@/lib/two-factor";
+import { secondFactorLocked, verifySecondFactor } from "@/lib/two-factor";
 import type { FormState } from "../../actions";
 
 export async function verifyLogin(_: FormState, form: FormData): Promise<FormState> {
@@ -14,6 +14,8 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
   if (!session) redirect("/login");
   const limited = await authRateLimited("twofactor", session.userId);
   if (limited) return { error: limited };
+  const locked = await secondFactorLocked(session.userId);
+  if (locked) return { error: locked };
   const code = String(form.get("code") ?? "").trim().slice(0, 64);
   const kind = code ? await verifySecondFactor(session.userId, code) : null;
   if (!kind) return { error: "That code didn't work. Use the newest code in your app, or one of your backup codes." };
