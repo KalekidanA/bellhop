@@ -1,19 +1,30 @@
+import type { Instrumentation } from "next";
+
+// Background jobs run in the separate worker process (`npm run worker`). OSTEL_WORKER=inline runs
+// them inside the web server instead (handy for a single-process dev setup or tiny deploys);
+// in development that is the default unless OSTEL_WORKER=off.
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
-    const { productionEnvProblems } = await import("./lib/env");
-    const { errors, warnings } = productionEnvProblems();
-    for (const w of warnings) console.warn(`[bellhop] ${w}`);
-    if (errors.length) {
-      console.error(`[bellhop] Can't start:\n- ${errors.join("\n- ")}`);
-      process.exit(1);
-    }
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const { exitOnBadProductionEnv } = await import("./lib/env");
+    exitOnBadProductionEnv("web");
   }
-  // One in-process worker polls the jobs table. Set BELLHOP_WORKER=off on extra web replicas if you only want one.
-  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.BELLHOP_WORKER === "off") return;
-  const [{ startWorker }, { jobHandlers }, { sendEscalationAlerts, deliverAlert }] = await Promise.all([
-    import("./lib/jobs"),
-    import("./lib/knowledge/indexer"),
-    import("./lib/alerts"),
-  ]);
-  startWorker({ ...jobHandlers, notify_escalation: sendEscalationAlerts, deliver_alert: deliverAlert });
+  const mode = process.env.OSTEL_WORKER ?? (process.env.NODE_ENV === "production" ? "off" : "inline");
+  if (mode !== "inline") return;
+  const [{ startWorker }, { loadJobHandlers, startSchedulers, workerOptions }] = await Promise.all([import("./lib/jobs"), import("./lib/worker/handlers")]);
+  startWorker(await loadJobHandlers(), workerOptions());
+  await startSchedulers();
 }
+
+export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { log } = await import("./lib/log");
+  log.error("request.error", {
+    error: err instanceof Error ? err.message : String(err),
+    digest: (err as { digest?: string }).digest,
+    method: request.method,
+    path: request.path.split("?")[0],
+    route: context.routePath,
+    kind: context.routeType,
+  });
+};

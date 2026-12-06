@@ -10,6 +10,22 @@ datasource db {
 enum Plan {
   FREE
   PRO
+  BUSINESS
+  AGENCY
+}
+
+enum ConversationChannel {
+  WIDGET
+  EMAIL
+}
+
+enum UsageKind {
+  AI_CALL
+  AI_TOPUP
+  SMS
+  SMS_TOPUP
+  /// Landing-page "Try it on your website" demo (agencyId "demo", period = UTC day).
+  DEMO_AI
 }
 
 enum Role {
@@ -78,6 +94,53 @@ model User {
   assigned      Conversation[]   @relation("AssignedConversations")
   messages      Message[]
   magicLinks    MagicLinkToken[]
+  /// Verified E.164 number for SMS escalation alerts (Agency).
+  phone              String?
+  phoneVerifiedAt    DateTime?
+  pendingPhone       String?
+  phoneCodeHash      String?
+  phoneCodeExpiresAt DateTime?
+  phoneCodeAttempts  Int       @default(0)
+  pushSubscriptions  PushSubscription[]
+  /// Two-step login (TOTP). Secrets sealed with ENCRYPTION_KEY (`sealString`, aad `totp:<userId>`).
+  totpSecret         String?
+  totpPendingSecret  String?
+  totpEnabledAt      DateTime?
+  /// Last accepted 30-second step, so a code can't be replayed.
+  totpLastStep       Int?
+  /// Wrong second-factor codes since the last right one; every 5th locks code entry (15 min, doubling, max 24 h).
+  twoFactorFailures     Int       @default(0)
+  twoFactorLockedUntil  DateTime?
+  /// Owners of paid workspaces must turn it on by this date (set when first required).
+  twoFactorDueAt     DateTime?
+  backupCodes        BackupCode[]
+}
+
+/// One-time two-step backup code (hashed).
+model BackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Web Push (PWA) subscription for one browser/device of a user.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {
@@ -85,6 +148,10 @@ model Session {
   tokenHash         String   @unique
   userId            String
   activeWorkspaceId String?
+  /// Password/magic link passed, authenticator code still needed.
+  twoFactorPending  Boolean  @default(false)
+  /// Last time the user re-entered a code (step-up for keys, billing, API keys).
+  stepUpAt          DateTime?
   expiresAt         DateTime
   createdAt         DateTime @default(now())
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -117,8 +184,32 @@ model Workspace {
   stripeEventAt        DateTime?
   referralCode         String            @unique
   referredByCode       String?
+  /// Set on an Agency's client workspaces: the agency workspace that owns and bills them.
+  agencyId             String?
+  /// Agency only: paid extra client seats (Stripe quantity add-on) and that subscription item's id.
+  agencyExtraClients   Int               @default(0)
+  agencyExtraItemId    String?
+  /// White-label (Agency): shown instead of "Ostel" to visitors and clients. Clients fall back to their agency's.
+  brandName            String?
+  brandLogoUrl         String?
+  brandColor           String?
+  /// Local part of this workspace's inbound support address (email channel).
+  inboundToken         String?           @unique
+  /// "YYYY-MM" of the last monthly client report sent.
+  lastReportPeriod     String?
+  /// Monday ("YYYY-MM-DD", UTC) of the last week a weekly summary was queued for.
+  lastWeeklyAt         String?
+  /// Founding member: pays the founding price while this subscription stays active (lost on cancel).
+  founding             Boolean           @default(false)
+  /// Optional answers from the welcome screen (website, category, team size, visitors, AI use, picked plan). See src/lib/profile.ts.
+  profile              Json?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
+  agency               Workspace?        @relation("AgencyClients", fields: [agencyId], references: [id], onDelete: SetNull)
+  clients              Workspace[]       @relation("AgencyClients")
+  customHostnames      CustomHostname[]
+  sendingDomain        SendingDomain?
+  usageQuotas          UsageQuota[]
   memberships          Membership[]
   invites              Invite[]
   aiCredential         AiCredential?
@@ -128,6 +219,11 @@ model Workspace {
   knowledgeChunks      KnowledgeChunk[]
   conversations        Conversation[]
   alertChannels        AlertChannel[]
+  apiKeys              ApiKey[]
+  webhookEndpoints     WebhookEndpoint[]
+  savedReplies         SavedReply[]
+
+  @@index([agencyId])
 }
 
 model Membership {
@@ -137,6 +233,12 @@ model Membership {
   role        Role      @default(AGENT)
   /// Bumped by the inbox stream heartbeat; "online" = seen in the last 60s.
   lastSeenAt  DateTime?
+  /// Agency workspace members: access to every client (new clients included).
+  allClients  Boolean   @default(false)
+  /// Text this member on escalations (Agency, verified phone).
+  smsAlerts   Boolean   @default(false)
+  /// Owners/admins: get the weekly summary email (opt-out in Settings).
+  weeklySummary Boolean @default(true)
   createdAt   DateTime  @default(now())
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -197,13 +299,17 @@ model Widget {
   publicKey           String         @unique
   name                String         @default("Website")
   primaryColor        String         @default("#D9572B")
-  botName             String         @default("Bellhop")
+  botName             String         @default("Ostel")
   botAvatarUrl        String?
   greeting            String         @default("Hi! How can we help today?")
   offlineEmailCapture Boolean        @default(true)
   showBadge           Boolean        @default(true)
   allowedOrigins      String[]       @default([])
   systemPrompt        String?
+  /// Up to 4 tap-to-ask buttons shown under the greeting.
+  quickQuestions      String[]       @default([])
+  /// Industry starter last applied (src/lib/starters.ts).
+  starter             String?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
   workspace           Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -261,6 +367,14 @@ model Conversation {
   workspaceId      String
   widgetId         String?
   status           ConversationStatus @default(AI_HANDLING)
+  channel          ConversationChannel @default(WIDGET)
+  /// Email channel: subject and last inbound Message-ID (for reply threading).
+  emailSubject     String?
+  emailMessageId   String?
+  /// Billing period in which this conversation used included AI, and its cumulative cost and credits in that period.
+  platformAiPeriod      String?
+  platformAiCostMicros  Int     @default(0)
+  platformAiCredits     Int     @default(0)
   visitorId        String
   visitorEmail     String?
   visitorName      String?
@@ -270,9 +384,17 @@ model Conversation {
   referrer         String?
   userAgent        String?
   country          String?
+  /// Visitor's language (ISO 639-1): detected from their messages, browser language as a hint.
+  visitorLanguage  String?
+  browserLanguage  String?
   lastMessageAt    DateTime           @default(now())
   unreadForTeam    Boolean            @default(false)
   offlineAlertedAt DateTime?
+  /// The visitor question the AI couldn't answer (low-confidence escalation), for "Questions Ostel couldn't answer".
+  unansweredQuestion   String?
+  unansweredAt         DateTime?
+  /// Set when the owner added the answer to the knowledge base.
+  unansweredResolvedAt DateTime?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -282,6 +404,7 @@ model Conversation {
 
   @@index([workspaceId, status, lastMessageAt(sort: Desc)])
   @@index([workspaceId, visitorId])
+  @@index([workspaceId, unansweredAt])
 }
 
 model Message {
@@ -295,6 +418,12 @@ model Message {
   model            String?
   promptTokens     Int?
   completionTokens Int?
+  /// Answered with Ostel's platform key (counts against the Agency's included AI).
+  platformAi       Boolean       @default(false)
+  /// Detected language of this message (visitor messages; agent replies sent translated).
+  language         String?
+  /// Cached translations by language code ({"en": "…"}); a translated agent reply keeps its original here.
+  translations     Json?
   createdAt        DateTime      @default(now())
   conversation     Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author           User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
@@ -323,6 +452,8 @@ enum JobStatus {
   RUNNING
   DONE
   FAILED
+  /// Out of attempts (dead letter): kept for inspection, retried only by hand.
+  DEAD
 }
 
 model Job {
@@ -334,10 +465,24 @@ model Job {
   runAt     DateTime  @default(now())
   lockedAt  DateTime?
   error     String?
+  /// Jobs with the same key never run at the same time (e.g. one crawl per workspace).
+  concurrencyKey String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   @@index([status, runAt])
+  @@index([concurrencyKey, status])
+}
+
+/// One row per worker process, refreshed every few seconds (read by /api/health).
+model WorkerHeartbeat {
+  id        String   @id
+  host      String
+  pid       Int
+  startedAt DateTime @default(now())
+  beatAt    DateTime @default(now())
+
+  @@index([beatAt])
 }
 
 /// Processed Stripe webhook events (idempotency by event id).
@@ -346,4 +491,198 @@ model StripeEvent {
   type        String
   workspaceId String?
   createdAt   DateTime @default(now())
+}
+
+/// Pooled monthly usage per Agency per billing period. Counters only move by conditional UPDATEs, so caps hold under concurrency.
+model UsageQuota {
+  agencyId        String
+  /// Billing-period start, "YYYY-MM-DD" (UTC).
+  period          String
+  /// AI credits used (the only AI cap: plan credits + 3,000 per top-up). 1 credit = $0.004 of real cost.
+  aiCredits       Int       @default(0)
+  /// Conversations that used included AI (for the average credits per chat; not a cap).
+  aiConversations Int       @default(0)
+  /// Real provider cost (internal metering only).
+  aiCostMicros    Int       @default(0)
+  aiTopups        Int       @default(0)
+  smsUsed         Int       @default(0)
+  smsTopups       Int       @default(0)
+  aiAlert80At     DateTime?
+  aiAlert100At    DateTime?
+  smsAlert100At   DateTime?
+  agency          Workspace @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@id([agencyId, period])
+}
+
+/// Append-only record of metered usage and top-ups. refId makes retries idempotent.
+model UsageLedger {
+  id          String    @id @default(cuid())
+  agencyId    String
+  workspaceId String?
+  period      String
+  kind        UsageKind
+  units       Int       @default(0)
+  costMicros  Int       @default(0)
+  refId       String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([kind, refId])
+  @@index([agencyId, period])
+}
+
+model CustomHostname {
+  id             String    @id @default(cuid())
+  agencyId       String
+  hostname       String    @unique
+  cloudflareId   String?
+  /// Cloudflare hostname status (pending, active, …) and SSL status.
+  status         String    @default("pending")
+  sslStatus      String?
+  ownershipName  String?
+  ownershipValue String?
+  sslTxtName     String?
+  sslTxtValue    String?
+  lastError      String?
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  agency         Workspace @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+}
+
+model SendingDomain {
+  id          String    @id @default(cuid())
+  workspaceId String    @unique
+  domain      String    @unique
+  resendId    String?
+  status      String    @default("not_started")
+  records     Json?
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+enum FoundingStatus {
+  RESERVED
+  CONFIRMED
+}
+
+/// Founding-member places taken (reserved + confirmed) per pool. Moved only by conditional UPDATEs.
+model FoundingCounter {
+  id    String @id
+  taken Int    @default(0)
+}
+
+/// One per workspace, ever: a reservation while checkout is open, confirmed by the Stripe webhook.
+model FoundingSlot {
+  id          String         @id @default(cuid())
+  pool        String         @default("founding")
+  workspaceId String
+  status      FoundingStatus @default(RESERVED)
+  expiresAt   DateTime?
+  confirmedAt DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([pool, workspaceId])
+  @@index([pool, status, expiresAt])
+}
+
+/// One landing-page demo per IP per day. The crawled pages live only in server memory.
+model DemoSession {
+  id        String   @id @default(cuid())
+  ipHash    String
+  /// UTC day, "YYYY-MM-DD".
+  day       String
+  url       String
+  questions Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([ipHash, day])
+}
+
+/// Global demo AI spend per UTC day (reserved worst case, then settled to the real cost). Moved only by conditional UPDATEs.
+model DemoBudget {
+  day        String @id
+  costMicros Int    @default(0)
+}
+
+/// Public REST API v1 key. Only a SHA-256 hash of the secret is stored; the secret is shown once.
+enum ApiScope {
+  READ
+  WRITE
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  /// Start of the key ("ostk_1a2b3c4"), for recognising it in the list.
+  prefix      String
+  hash        String    @unique
+  scope       ApiScope  @default(READ)
+  /// Who created it; replies sent with the key are posted as this member (falls back to the owner).
+  createdById String?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+/// Outgoing event webhook (Phase 16). Signed with `Ostel-Signature` using a sealed secret.
+model WebhookEndpoint {
+  id          String            @id @default(cuid())
+  workspaceId String
+  url         String
+  /// Event types this endpoint receives (see src/lib/api/events.ts).
+  events      String[]
+  /// Signing secret, AES-256-GCM sealed (sealString, aad `apiwebhook:<id>`).
+  secret      String
+  enabled     Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries  WebhookDelivery[]
+
+  @@index([workspaceId])
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  endpointId     String
+  /// Same id for every endpoint that got this event (sent as `Ostel-Delivery`, for de-duplication).
+  eventId        String
+  type           String
+  /// The exact JSON body sent on every attempt.
+  body           String
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseStatus Int?
+  error          String?
+  nextAttemptAt  DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt(sort: Desc)])
+}
+
+/// Saved reply for the inbox ("/" in the reply box). Supports {visitor_name} and {agent_name}.
+model SavedReply {
+  id          String    @id @default(cuid())
+  workspaceId String
+  title       String
+  content     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
 }

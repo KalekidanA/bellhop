@@ -59,7 +59,7 @@ export async function indexSource(sourceId: string) {
       await setStatus({ status: "CRAWLING", error: null });
       pages = [await fetchPage(source.url!)];
     } else {
-      pages = [{ url: null, title: source.fileName ?? "Document", text: source.content ?? "" }];
+      pages = [{ url: null, title: source.title ?? source.fileName ?? "Document", text: source.content ?? "" }];
     }
 
     await setStatus({ status: "INDEXING" });

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useReportError } from "@/components/report-error";
 
 export default function RootError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useReportError(error);
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
       <h1 className="text-3xl">Something slipped.</h1>
@@ -13,7 +15,7 @@ export default function RootError({ error, reset }: { error: Error & { digest?: 
           Try again
         </button>
         <Link href="/" className="self-center underline underline-offset-2">
-          Back to Bellhop
+          Back to Ostel
         </Link>
       </div>
     </main>

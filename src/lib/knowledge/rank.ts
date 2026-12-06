@@ -46,8 +46,9 @@ export async function retrieveWith(
   store: RetrievalStore,
   query: string,
   embedQuery?: (q: string) => Promise<number[] | null>,
+  opts: { searchOnly?: boolean } = {},
 ): Promise<Retrieval> {
-  if ((await store.totalTokens()) <= WHOLE_KB_TOKEN_LIMIT) return { mode: "whole", chunks: await store.all() };
+  if (!opts.searchOnly && (await store.totalTokens()) <= WHOLE_KB_TOKEN_LIMIT) return { mode: "whole", chunks: await store.all() };
 
   const candidates = TOP_K * 4;
   const tsq = toTsQuery(query);

@@ -21,7 +21,7 @@ const until = async (fn: () => Promise<boolean>, ms = 15000) => {
 
 async function main() {
   const seed = await db.workspace.findFirstOrThrow({
-    where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } },
+    where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } },
     include: { widgets: { orderBy: { createdAt: "asc" }, take: 1 } },
   });
   // Other E2E scripts lock the seed widget to their host pages; the demo must run on the app's own origin.
@@ -36,10 +36,10 @@ async function main() {
     const res = await page.goto(`${base}/?ref=${ref}`);
     check(res?.status() === 200, "landing page renders");
     check(await page.getByRole("heading", { level: 1, name: "Your website's front desk." }).isVisible(), "hero headline");
-    for (const text of ["Pay for a front desk, not a meter", "Open in an afternoon", "Two plans. Both have unlimited seats.", "Is my API key safe?"])
+    for (const text of ["Pay for a front desk, not a meter", "Open in an afternoon", "Four plans. All have unlimited seats.", "Is my API key safe?"])
       check(await page.getByText(text).first().isVisible(), `section: ${text}`);
     const ctas = await page.locator("[data-cta=signup]").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    check(ctas.length >= 3 && ctas.every((h) => h === `/signup?ref=${ref}`), `all ${ctas.length} signup CTAs keep ?ref=`);
+    check(ctas.length >= 3 && ctas.every((h) => h === `/signup?ref=${ref}` || /^\/signup\?plan=[A-Z]+&ref=/.test(h ?? "") && h!.endsWith(`ref=${ref}`)), `all ${ctas.length} signup CTAs keep ?ref=`);
     check((await page.context().cookies()).some((c) => c.name === "bh_ref" && c.value === ref), "bh_ref cookie stored");
     check((await page.locator('meta[property="og:image"]').getAttribute("content"))?.includes("/opengraph-image") === true, "og:image tag");
 
@@ -53,14 +53,16 @@ async function main() {
     await page.locator("[data-cta=signup]").first().click();
     await page.waitForURL(`**/signup?ref=${ref}`);
     check(true, "CTA lands on /signup?ref=");
-    const email = `landing-${Date.now()}@bellhop.dev`;
+    const email = `landing-${Date.now()}@ostel.dev`;
     await page.getByLabel("Your name").fill("Landing Tester");
     await page.getByLabel("Work email").fill(email);
     await page.getByLabel("Password").fill("landing-pass-123");
     await page.getByLabel("Company or workspace name").fill("Landing Co");
     await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL("**/welcome");
+    await page.getByRole("button", { name: "Skip for now" }).click();
     await page.waitForURL("**/start");
-    check(true, "signup lands on the onboarding checklist");
+    check(true, "signup → welcome (skipped) → onboarding checklist");
     const ws = await db.workspace.findFirst({ where: { memberships: { some: { user: { email } } } } });
     check(ws?.referredByCode === ref, "new workspace stores referredByCode");
     check(await page.getByText("0/5").isVisible(), "checklist starts at 0/5");

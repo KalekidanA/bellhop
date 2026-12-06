@@ -1,12 +1,12 @@
 {
-  "name": "bellhop",
+  "name": "ostel",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "predev": "npm run widget",
     "dev": "next dev",
-    "build": "prisma generate && npm run widget && next build",
+    "build": "prisma generate && npm run widget && npm run worker:build && next build",
     "start": "next start",
     "typecheck": "prisma generate >/dev/null && tsc --noEmit",
     "lint": "eslint .",
@@ -15,7 +15,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "widget": "node scripts/build-widget.mjs"
+    "widget": "node scripts/build-widget.mjs",
+    "worker:build": "node scripts/build-worker.mjs",
+    "worker": "npm run worker:build && node --env-file-if-exists=.env --enable-source-maps dist/worker.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -25,6 +27,7 @@
     "linkedom": "^0.18.15",
     "next": "^16.5.0",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -35,6 +38,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "dotenv": "^18.0.10",

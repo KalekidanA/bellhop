@@ -3,7 +3,7 @@ import { productionEnvProblems } from "./env";
 
 const good = {
   DATABASE_URL: "postgresql://x",
-  APP_URL: "https://bellhop.thalorlabs.app",
+  APP_URL: "https://ostel.thalorlabs.app",
   ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
   SESSION_SECRET: "s".repeat(64),
   RESEND_API_KEY: "re_x",
@@ -21,7 +21,7 @@ describe("productionEnvProblems", () => {
     [{ ENCRYPTION_KEY: "short" }, /ENCRYPTION_KEY/],
     [{ SESSION_SECRET: "short" }, /SESSION_SECRET/],
     [{ ALLOW_PRIVATE_CRAWL: "1" }, /ALLOW_PRIVATE_CRAWL/],
-    [{ BELLHOP_FAKE_STRIPE_URL: "http://127.0.0.1:4040" }, /BELLHOP_FAKE/],
+    [{ OSTEL_FAKE_STRIPE_URL: "http://127.0.0.1:4040" }, /OSTEL_FAKE_STRIPE_URL/],
   ])("rejects %o", (patch, msg) => expect(productionEnvProblems({ ...good, ...patch }).errors.join(" ")).toMatch(msg));
   it("only warns about optional services", () => {
     const r = productionEnvProblems({ ...good, RESEND_API_KEY: undefined, STRIPE_PRICE_PRO: undefined, DEMO_WIDGET_KEY: undefined });

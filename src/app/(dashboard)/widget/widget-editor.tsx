@@ -1,10 +1,12 @@
 "use client";
 
+import { InstallGuides } from "@/components/install-guides";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import { Button, Field, FormMessage, SubmitButton } from "@/components/ui";
-import { addWidget, deleteWidget, updateWidget } from "./actions";
+import { addWidget, deleteWidget, updateWidget, applyStarterTemplate } from "./actions";
+import { STARTERS } from "@/lib/starters";
 
 type WidgetValues = {
   id: string;
@@ -15,6 +17,8 @@ type WidgetValues = {
   primaryColor: string;
   greeting: string;
   systemPrompt: string;
+  quickQuestions: string;
+  starter: string;
   allowedOrigins: string;
   offlineEmailCapture: boolean;
   showBadge: boolean;
@@ -23,7 +27,7 @@ type WidgetValues = {
 const area = "w-full rounded-md border border-line bg-card px-3 py-2 text-sm placeholder:text-stone focus:border-ember focus:outline-none";
 
 const upgrade = (
-  <Link href="/billing" className="font-medium text-ember underline-offset-2 hover:underline">
+  <Link href="/billing?plan=PRO#plans" className="font-medium text-ember underline-offset-2 hover:underline">
     Upgrade to Pro
   </Link>
 );
@@ -35,6 +39,38 @@ export function AddWidget({ allowed }: { allowed: boolean }) {
     <form action={action} className="flex flex-col items-end gap-2">
       <SubmitButton variant="ghost" pendingText="Adding…">Add widget</SubmitButton>
       {state?.error && <FormMessage state={state} />}
+    </form>
+  );
+}
+
+function StarterPicker({ widgetId, current }: { widgetId: string; current: string }) {
+  const [state, action] = useActionState(applyStarterTemplate, undefined);
+  return (
+    <form action={action} className="space-y-3 rounded-xl border border-line bg-card p-5">
+      <div>
+        <h2 className="text-lg">Start from a template</h2>
+        <p className="mt-1 text-sm text-stone">
+          Pick your kind of business and we&apos;ll fill in a friendly greeting, a tone for the AI and a few tap-to-ask questions. You can change any of it after.
+        </p>
+      </div>
+      <FormMessage state={state} />
+      <input type="hidden" name="widgetId" value={widgetId} />
+      <div className="flex flex-wrap items-center gap-3">
+        <select name="starter" defaultValue={current || ""} required aria-label="Template" className={`${area} max-w-xs`}>
+          <option value="" disabled>
+            Choose your business type…
+          </option>
+          {STARTERS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <SubmitButton variant="ghost" pendingText="Applying…">
+          Use this template
+        </SubmitButton>
+      </div>
+      <p className="text-xs text-stone">This replaces the greeting, tone and quick questions below.</p>
     </form>
   );
 }
@@ -58,6 +94,7 @@ export function WidgetEditor({
   canRemoveBadge,
   canDelete,
   paused,
+  brand = { name: "Ostel", whiteLabel: false },
 }: {
   widget: WidgetValues;
   snippet: string;
@@ -66,12 +103,13 @@ export function WidgetEditor({
   canRemoveBadge: boolean;
   canDelete: boolean;
   paused: boolean;
+  brand?: { name: string; whiteLabel: boolean };
 }) {
   const [state, action] = useActionState(updateWidget, undefined);
   const [color, setColor] = useState(widget.primaryColor);
   const [copied, setCopied] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const previewId = `bellhop-preview-${widget.id}`;
+  const previewId = `ostel-preview-${widget.id}`;
 
   // Mount the real widget.js inside the preview box; unsaved settings are pushed to it as events.
   useEffect(() => {
@@ -84,7 +122,7 @@ export function WidgetEditor({
     document.body.append(s);
     return () => {
       s.remove();
-      window.dispatchEvent(new CustomEvent("bellhop:unmount", { detail: `#${previewId}` }));
+      window.dispatchEvent(new CustomEvent("ostel:unmount", { detail: `#${previewId}` }));
     };
   }, [widget.publicKey, previewId]);
 
@@ -96,13 +134,18 @@ export function WidgetEditor({
   function push(form: HTMLFormElement) {
     const f = new FormData(form);
     window.dispatchEvent(
-      new CustomEvent("bellhop:config", {
+      new CustomEvent("ostel:config", {
         detail: {
-          botName: String(f.get("botName") || "Bellhop"),
+          botName: String(f.get("botName") || brand.name),
           botAvatarUrl: String(f.get("botAvatarUrl") || "") || null,
           primaryColor: String(f.get("primaryColor")),
           greeting: String(f.get("greeting")),
           showBadge: !canRemoveBadge || f.get("showBadge") === "on",
+          quickQuestions: String(f.get("quickQuestions") ?? "")
+            .split("\n")
+            .map((q) => q.trim())
+            .filter(Boolean)
+            .slice(0, 4),
         },
       }),
     );
@@ -118,7 +161,7 @@ export function WidgetEditor({
         )}
         <div id={installAnchor ? "install" : undefined} className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
           <h2 className="text-lg">Install</h2>
-          <p className="mt-1 text-sm text-stone">Paste this just before the closing &lt;/body&gt; tag on every page.</p>
+          <p className="mt-1 text-sm text-stone">Copy this one line of code into your website, just before the closing &lt;/body&gt; tag, on every page.</p>
           <pre className="mt-3 overflow-x-auto rounded-md border border-line bg-paper p-3 text-xs">{snippet}</pre>
           <Button
             type="button"
@@ -126,11 +169,14 @@ export function WidgetEditor({
             className="mt-3"
             onClick={() => (navigator.clipboard?.writeText(snippet) ?? Promise.reject()).then(() => setCopied(true), () => toast("Couldn't copy. Select the snippet and copy it by hand."))}
           >
-            {copied ? "Copied" : "Copy snippet"}
+            {copied ? "Copied" : "Copy code"}
           </Button>
+          <InstallGuides />
         </div>
 
-        <form ref={formRef} action={action} onChange={(e) => push(e.currentTarget)} className="space-y-4 rounded-xl border border-line bg-card p-5">
+        {canEdit && <StarterPicker widgetId={widget.id} current={widget.starter} />}
+
+        <form ref={formRef} key={`${widget.greeting}|${widget.quickQuestions}|${widget.systemPrompt}`} action={action} onChange={(e) => push(e.currentTarget)} className="space-y-4 rounded-xl border border-line bg-card p-5">
           <h2 className="text-lg">Appearance</h2>
           <FormMessage state={state} />
           <fieldset disabled={!canEdit} className="space-y-4">
@@ -154,6 +200,11 @@ export function WidgetEditor({
               <textarea name="systemPrompt" defaultValue={widget.systemPrompt} rows={3} maxLength={2000} placeholder="Friendly and brief. Call customers by first name." className={area} />
             </label>
             <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Quick-question buttons</span>
+              <textarea name="quickQuestions" defaultValue={widget.quickQuestions} rows={4} placeholder={"What are your opening hours?\nHow much does it cost?"} className={area} />
+              <span className="block text-xs text-stone">One per line, up to 4. Visitors can tap one instead of typing.</span>
+            </label>
+            <label className="block space-y-1.5">
               <span className="text-sm font-medium">Allowed sites</span>
               <textarea name="allowedOrigins" defaultValue={widget.allowedOrigins} rows={3} placeholder={"https://example.com\nhttps://www.example.com"} className={`${area} font-mono`} />
               <span className="block text-xs text-stone">
@@ -164,13 +215,15 @@ export function WidgetEditor({
               <input type="checkbox" name="offlineEmailCapture" defaultChecked={widget.offlineEmailCapture} className="mt-0.5 accent-ember" />
               <span>Ask for an email when nobody is online and the AI can&apos;t answer</span>
             </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
-              <span>
-                Show &ldquo;Powered by Bellhop&rdquo;
-                {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
-              </span>
-            </label>
+            {!brand.whiteLabel && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="showBadge" defaultChecked={widget.showBadge} disabled={!canRemoveBadge} className="mt-0.5 accent-ember" />
+                <span>
+                  Show &ldquo;Powered by Ostel&rdquo;
+                  {!canRemoveBadge && <span className="block text-xs text-stone">Always on for Free. {upgrade} to remove it.</span>}
+                </span>
+              </label>
+            )}
           </fieldset>
           {canEdit ? <SubmitButton>Save widget</SubmitButton> : <p className="text-xs text-stone">Only admins can change the widget.</p>}
         </form>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { canManage, getCurrentWorkspace } from "@/lib/auth";
+import { canManage, getCurrentWorkspace, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { db } from "@/lib/db";
 import { changeRole, removeMember, revokeInvite } from "./actions";
 import { InviteForm } from "./invite-form";
@@ -23,12 +24,13 @@ export default async function TeamPage() {
     }),
   ]);
   const manager = canManage(me.role);
+  const needStepUp = manager && (await stepUpNeeded());
 
   return (
     <>
       <PageHeader title="Team" description="Everyone here can answer chats from the shared inbox." />
       <div className="space-y-6">
-        {manager && <InviteForm />}
+        {manager && (needStepUp ? <StepUpCard next="/team" what="who can see your chats" autoFocus={false} /> : <InviteForm />)}
         <section className="rounded-xl border border-line bg-card">
           <h2 className="border-b border-line px-5 py-3 text-lg">Members ({members.length})</h2>
           <ul className="divide-y divide-line">

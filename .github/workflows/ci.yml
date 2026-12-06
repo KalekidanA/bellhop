@@ -10,11 +10,11 @@ jobs:
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: bellhop
+          POSTGRES_DB: ostel
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bellhop
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ostel
       APP_URL: http://localhost:3000
       SESSION_SECRET: ci-session-secret-not-for-production
     steps:
@@ -25,6 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Schema drift check (hand-written migrations vs schema.prisma)
+        # Only the raw-SQL pieces Prisma can't model (HNSW vector index, generated tsvector column) may differ.
+        run: |
+          out="$(npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script)"
+          echo "$out"
+          if echo "$out" | grep -vE '^\s*$|^--|empty migration|^DROP INDEX "KnowledgeChunk_embedding_idx";$|^ALTER TABLE "KnowledgeChunk" ALTER COLUMN "tsv" DROP DEFAULT;$'; then
+            echo "::error::Migrations and schema.prisma differ"; exit 1
+          fi
       - name: Widget size check (< 25KB gzipped)
         run: npm run widget
       - run: npm run typecheck

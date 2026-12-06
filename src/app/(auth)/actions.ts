@@ -1,23 +1,26 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { customHostFor } from "@/lib/agency/custom-host";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
-import { createSession, destroySession } from "@/lib/auth";
+import { createSession, destroySession, signIn } from "@/lib/auth";
 import { linkEmail, sendEmail } from "@/lib/email";
 import { hashPassword, hmacToken, randomToken, verifyPassword } from "@/lib/tokens";
 import { env } from "@/lib/env";
 import { createWorkspace, normalizeEmail } from "@/lib/workspace";
 import { authRateLimited } from "@/lib/auth-limits";
+import { bareAddress } from "@/lib/agency/brand";
+import { afterSignupPath, parsePlanParam } from "@/lib/plan-fit";
+import { demoUrl } from "@/lib/demo/session";
+import { safeNext } from "@/lib/safe-next";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address.").max(254);
 const password = z.string().min(8, "Password must be at least 8 characters.").max(200);
-const safeNext = (next: unknown) =>
-  typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/inbox";
 
 const signupSchema = z.object({
   name: z.string().trim().min(1, "Tell us your name.").max(100),
@@ -25,12 +28,14 @@ const signupSchema = z.object({
   password,
   workspace: z.string().trim().min(1, "Name your workspace.").max(100),
   ref: z.string().optional().transform((v) => (v && /^[a-z0-9]{4,32}$/i.test(v) ? v : undefined)),
+  plan: z.unknown().optional().transform((v) => parsePlanParam(v)),
+  site: z.string().optional().transform((v) => (v ? demoUrl(v) : null)),
 });
 
 export async function signup(_: FormState, form: FormData): Promise<FormState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, workspace, ref } = parsed.data;
+  const { name, workspace, ref, plan, site } = parsed.data;
   const userEmail = normalizeEmail(parsed.data.email);
   const limited = await authRateLimited("signup");
   if (limited) return { error: limited };
@@ -49,7 +54,7 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   });
   await createSession(user.id, ws.id);
   jar.delete("bh_ref");
-  redirect("/start");
+  redirect(afterSignupPath(plan, site));
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
@@ -61,8 +66,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   // Unknown emails still pay for one scrypt so response time doesn't reveal which accounts exist.
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? (await dummyHash()));
   if (!user?.passwordHash || !valid) return { error: "That email and password don't match." };
-  await createSession(user.id);
-  redirect(safeNext(form.get("next")));
+  redirect(await signIn(user.id, safeNext(form.get("next"))));
 }
 
 let dummy: Promise<string> | undefined;
@@ -85,15 +89,22 @@ export async function requestMagicLink(_: FormState, form: FormData): Promise<Fo
         expiresAt: new Date(Date.now() + MAGIC_TTL_MIN * 60_000),
       },
     });
-    const url = `${appUrl()}/auth/magic?token=${token}`;
+    // On an agency's verified domain, the link and email carry the agency's brand.
+    const host = (await headers()).get("host");
+    const custom = await customHostFor(host);
+    const base = custom && host ? `https://${host.toLowerCase()}` : appUrl();
+    const brandName = custom?.brand.name ?? "Ostel";
+    const url = `${base}/auth/magic?token=${token}`;
     await sendEmail({
       to: user.email,
-      subject: "Your Bellhop sign-in link",
+      subject: `Your ${brandName} sign-in link`,
+      ...(custom && { from: `"${brandName.replace(/["<>\r\n\\]/g, "")}" <${bareAddress(env().EMAIL_FROM)}>` }),
       ...linkEmail({
-        heading: "Sign in to Bellhop",
+        heading: `Sign in to ${brandName}`,
         body: `This link signs you in and expires in ${MAGIC_TTL_MIN} minutes. If you didn't ask for it, ignore this email.`,
         cta: "Sign in",
         url,
+        brand: custom ? { name: brandName, color: custom.brand.color } : null,
       }),
     });
   }
@@ -113,8 +124,7 @@ export async function consumeMagicLink(_: FormState, form: FormData): Promise<Fo
   const { count } = await db.magicLinkToken.deleteMany({ where: { id: record.id } });
   if (count === 0) return { error: "This link was already used." };
   await db.user.update({ where: { id: record.userId }, data: { emailVerified: new Date() } });
-  await createSession(record.userId);
-  redirect("/inbox");
+  redirect(await signIn(record.userId, "/inbox"));
 }
 
 export async function logout() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectProvider, redactError, redactSecrets } from "./keys";
-import { isAllowedModel } from "./models";
+import { allowsCustomModel, CHAT_MODELS, DEFAULT_CHAT_MODEL, isAllowedModel } from "./models";
 import { openRouterAuthUrl } from "./openrouter";
 import { parseSse } from "./provider";
 
@@ -24,11 +24,30 @@ describe("redaction", () => {
 });
 
 describe("model allowlist", () => {
-  it("limits Anthropic to known ids and sanity-checks free-form ids", () => {
-    expect(isAllowedModel("ANTHROPIC", "claude-haiku-5-5")).toBe(true);
-    expect(isAllowedModel("ANTHROPIC", "anything")).toBe(false);
+  it("accepts every vetted model on its own provider only", () => {
+    for (const [provider, models] of Object.entries(CHAT_MODELS) as [keyof typeof CHAT_MODELS, (typeof CHAT_MODELS)["OPENAI"]][]) {
+      expect(models.length).toBeGreaterThanOrEqual(3);
+      for (const m of models) expect(isAllowedModel(provider, m.id)).toBe(true);
+    }
+    expect(isAllowedModel("OPENAI", "claude-haiku-5-5")).toBe(false);
+    expect(isAllowedModel("ANTHROPIC", "gpt-4o-mini")).toBe(false);
+  });
+
+  it("allows a custom model id on OpenRouter only", () => {
+    expect(allowsCustomModel("OPENROUTER")).toBe(true);
     expect(isAllowedModel("OPENROUTER", "meta-llama/llama-3.3-70b-instruct:free")).toBe(true);
-    expect(isAllowedModel("OPENAI", "gpt 4; drop")).toBe(false);
+    expect(isAllowedModel("OPENROUTER", "mistralai/mistral-small-3.2")).toBe(true);
+    expect(isAllowedModel("OPENAI", "gpt-5-turbo-unlisted")).toBe(false);
+    expect(isAllowedModel("ANTHROPIC", "claude-anything")).toBe(false);
+  });
+
+  it("rejects malformed custom ids", () => {
+    for (const bad of ["gpt-4o-mini", "vendor/", "/model", "a/b c", "gpt 4; drop", "x/../../etc", `v/${"m".repeat(120)}`, ""])
+      expect(isAllowedModel("OPENROUTER", bad), bad).toBe(false);
+  });
+
+  it("the recommended default is first on every list", () => {
+    for (const p of ["OPENROUTER", "OPENAI", "ANTHROPIC"] as const) expect(CHAT_MODELS[p][0]!.id).toBe(DEFAULT_CHAT_MODEL[p]);
   });
 });
 

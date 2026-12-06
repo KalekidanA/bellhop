@@ -18,6 +18,8 @@ header button{background:none;border:0;color:#fff;font-size:24px;line-height:1;c
 .b.a{align-self:flex-start;background:#fff;border:1px solid #E5DFD6;border-bottom-left-radius:4px}
 .b.d>div:empty::after{content:"…";color:#8A8178}
 .b.s{align-self:center;color:#8A8178;font-size:12.5px;text-align:center;padding:2px 8px}
+.q{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.q button{background:#fff;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:6px 11px;font-size:13px;cursor:pointer;text-align:left}
 .n{font-size:11px;color:#8A8178;margin-bottom:2px}
 .b a{color:var(--c)}
 sup a{text-decoration:none;font-weight:600;padding:0 1px}

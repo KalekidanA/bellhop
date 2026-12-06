@@ -1,16 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { clearWidgetAvailability } from "@/lib/widget-config-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, STEP_UP_ERROR, stepUpError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { codeChallengeS256, createCodeVerifier } from "@/lib/pkce";
 import { randomToken } from "@/lib/tokens";
 import { AiUnavailableError, clearAiError, loadProviderCredential, recordAiError, storeCredential } from "@/lib/ai/credentials";
 import { detectProvider, redactError } from "@/lib/ai/keys";
-import { isAllowedModel, PROVIDER_LABEL } from "@/lib/ai/models";
+import { isAllowedModel } from "@/lib/ai/models";
 import { openRouterAuthUrl } from "@/lib/ai/openrouter";
 import { AiProviderError, chat, verifyApiKey } from "@/lib/ai/provider";
 import type { FormState } from "../../(auth)/actions";
@@ -28,6 +29,8 @@ function parseCap(form: FormData): number | null | "invalid" {
 
 export async function connectOpenRouter(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const cap = parseCap(form);
   if (cap === "invalid") return { error: "Enter a monthly cap between $1 and $10,000." };
 
@@ -56,6 +59,8 @@ const apiKeySchema = z
 
 export async function saveManualKey(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const parsed = apiKeySchema.safeParse(form.get("apiKey"));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const apiKey = parsed.data;
@@ -68,17 +73,20 @@ export async function saveManualKey(_: FormState, form: FormData): Promise<FormS
   }
   await storeCredential({ workspaceId: workspace.id, provider, source: "MANUAL", apiKey });
   revalidatePath("/ai-key");
-  return { ok: `${PROVIDER_LABEL[provider]} key verified and saved.` };
+  redirect(`/ai-key?connected=${provider.toLowerCase()}`);
 }
 
 export async function updateAiSettings(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const cred = await db.aiCredential.findUnique({ where: { workspaceId: workspace.id } });
   if (!cred) return { error: "Connect an AI key first." };
 
   const chosen = String(form.get("chatModel") ?? "");
   const chatModel = chosen === "custom" ? String(form.get("customModel") ?? "").trim() : chosen;
-  if (!isAllowedModel(cred.provider, chatModel)) return { error: "Pick a valid model." };
+  if (!isAllowedModel(cred.provider, chatModel))
+    return { error: cred.provider === "OPENROUTER" ? "Pick a model from the list, or enter an OpenRouter id like vendor/model-name." : "Pick a model from the list." };
 
   let creditLimit = cred.creditLimit === null ? null : Number(cred.creditLimit);
   if (cred.provider === "OPENROUTER") {
@@ -118,6 +126,34 @@ export async function testAiConnection(): Promise<FormState> {
 
 export async function disconnectAi() {
   const { workspace } = await requireRole("ADMIN");
+  if (await stepUpError()) throw new Error(STEP_UP_ERROR);
   await db.aiCredential.deleteMany({ where: { workspaceId: workspace.id } });
+  clearWidgetAvailability(workspace.id);
   revalidatePath("/ai-key");
+}
+
+export type TestAnswerState = { answer?: string; error?: string };
+
+/** Right after connecting: asks one visitor-style question so the owner sees a real answer ("It works!"). */
+export async function askTestQuestion(): Promise<TestAnswerState> {
+  const { workspace } = await requireRole("ADMIN");
+  try {
+    const cred = await loadProviderCredential(workspace.id);
+    let answer = "";
+    for await (const event of chat(cred, {
+      system: `You are the friendly website assistant for ${workspace.name.slice(0, 80)}. A visitor says hello. Reply in one or two short sentences, saying you can answer questions about the business.`,
+      messages: [{ role: "user", content: "Hi! What can you help me with?" }],
+      maxTokens: 200,
+      signal: AbortSignal.timeout(30_000),
+    })) {
+      if (event.type === "text") answer += event.text;
+    }
+    await clearAiError(workspace.id);
+    await db.aiCredential.update({ where: { workspaceId: workspace.id }, data: { verifiedAt: new Date() } });
+    return { answer: answer.trim().slice(0, 400) || "(The AI replied with an empty message.)" };
+  } catch (err) {
+    const message = err instanceof AiUnavailableError || err instanceof AiProviderError ? err.message : redactError(err);
+    await recordAiError(workspace.id, message);
+    return { error: message };
+  }
 }

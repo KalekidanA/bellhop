@@ -7,6 +7,7 @@ import { DEFAULT_CHAT_MODEL, DEFAULT_EMBED_MODEL } from "./models";
 import { enqueueJob } from "@/lib/jobs";
 import { openRouterMonthlySpend } from "./openrouter";
 import type { ProviderCredential } from "./provider";
+import { clearWidgetAvailability } from "@/lib/widget-config-cache";
 
 const aad = (workspaceId: string) => `aicred:${workspaceId}`;
 
@@ -34,6 +35,7 @@ export async function storeCredential(opts: {
     create: { workspaceId: opts.workspaceId, ...data },
     update: data,
   });
+  clearWidgetAvailability(opts.workspaceId);
   // A new key may be able to embed chunks that were indexed without one.
   await enqueueJob("embed_workspace", { workspaceId: opts.workspaceId });
 }
@@ -68,8 +70,10 @@ export async function loadProviderCredential(workspaceId: string): Promise<Provi
 
 export async function recordAiError(workspaceId: string, err: unknown) {
   await db.aiCredential.updateMany({ where: { workspaceId }, data: { lastError: redactError(err) } });
+  clearWidgetAvailability(workspaceId);
 }
 
 export async function clearAiError(workspaceId: string) {
   await db.aiCredential.updateMany({ where: { workspaceId, NOT: { lastError: null } }, data: { lastError: null } });
+  clearWidgetAvailability(workspaceId);
 }

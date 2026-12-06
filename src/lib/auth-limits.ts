@@ -9,6 +9,9 @@ const LIMITS = {
   magic: { ip: [5, 1 / 30], email: [3, 1 / 300] },
   token: { ip: [20, 1 / 6] },
   workspace: { ip: [5, 1 / 300] },
+  // Per user: 10 tries, then one every 30 s (~2,900 guesses a day against 1-in-333,333 odds per guess).
+  twofactor: { ip: [20, 1 / 6], email: [10, 1 / 30] },
+  recovery: { ip: [3, 1 / 600], email: [2, 1 / 3600] },
 } satisfies Record<string, { ip: [number, number]; email?: [number, number] }>;
 
 export type AuthLimit = keyof typeof LIMITS;

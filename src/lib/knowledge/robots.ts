@@ -15,7 +15,7 @@ const toRegex = (pattern: string) =>
  * Minimal robots.txt (RFC 9309): picks the group for our agent token, else `*`;
  * longest matching rule wins, Allow wins ties; `*` and `$` wildcards.
  */
-export function parseRobots(text: string, agent = "bellhopbot"): Robots {
+export function parseRobots(text: string, agent = "ostelbot"): Robots {
   const groups: { agents: string[]; rules: Rule[] }[] = [];
   const sitemaps: string[] = [];
   let current: { agents: string[]; rules: Rule[] } | null = null;

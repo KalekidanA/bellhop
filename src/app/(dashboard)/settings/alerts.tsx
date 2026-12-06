@@ -85,7 +85,7 @@ export function AlertChannels({ channels, manage, slackAllowed }: { channels: Ch
             {!slackAllowed && (
               <span className="block text-xs text-stone">
                 Slack alerts are part of Pro.{" "}
-                <Link href="/billing" className="font-medium text-ember hover:underline">
+                <Link href="/billing?plan=PRO#plans" className="font-medium text-ember hover:underline">
                   Upgrade
                 </Link>
               </span>
@@ -96,7 +96,7 @@ export function AlertChannels({ channels, manage, slackAllowed }: { channels: Ch
             name="target"
             type={kind === "EMAIL" ? "email" : "url"}
             required
-            hint={kind === "WEBHOOK" ? "We POST JSON signed with HMAC-SHA256 in the Bellhop-Signature header." : undefined}
+            hint={kind === "WEBHOOK" ? "We POST JSON signed with HMAC-SHA256 in the Ostel-Signature header." : undefined}
           />
           <fieldset className="flex flex-wrap gap-4 text-sm">
             <legend className="mb-1.5 text-sm font-medium">Send on</legend>
@@ -147,7 +147,7 @@ export function NotificationSettings() {
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-stone">This browser only. Alerts fire when a chat needs a human or a visitor writes, while Bellhop is open in a tab.</p>
+      <p className="text-stone">This browser only. Alerts fire when a chat needs a human or a visitor writes, while this dashboard is open in a tab.</p>
       {permission === "unsupported" ? (
         <p>This browser doesn&apos;t support notifications.</p>
       ) : permission === "granted" ? (

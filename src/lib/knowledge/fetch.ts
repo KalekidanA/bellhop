@@ -3,7 +3,7 @@ import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage 
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 
-export const USER_AGENT = "BellhopBot/1.0 (+https://bellhop.thalorlabs.app)";
+export const USER_AGENT = "OstelBot/1.0 (+https://ostel.thalorlabs.app)";
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 
@@ -58,7 +58,7 @@ function guardedLookup(hostname: string, options: { all?: boolean }, cb: LookupC
 export type PinnedResponse = { status: number; headers: IncomingHttpHeaders; body: IncomingMessage };
 
 /** One HTTP(S) request with no redirect following, whose connection is pinned to a vetted public address. */
-export function pinnedRequest(url: URL, opts: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {}) {
+export function pinnedRequest(url: URL, opts: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array; signal?: AbortSignal } = {}) {
   return new Promise<PinnedResponse>((resolve, reject) => {
     if (url.protocol !== "http:" && url.protocol !== "https:") return reject(new FetchError("Only http(s) URLs are allowed."));
     const host = bareHost(url);
@@ -74,6 +74,18 @@ export function pinnedRequest(url: URL, opts: { method?: string; headers?: Recor
     req.end(opts.body);
   });
 }
+
+/** `fetch`-shaped wrapper over pinnedRequest (status only, body discarded) for code that takes a fetch implementation. */
+export const pinnedPost: typeof fetch = async (input, init) => {
+  const res = await pinnedRequest(new URL(String(input)), {
+    method: init?.method ?? "POST",
+    headers: init?.headers as Record<string, string> | undefined,
+    body: init?.body as string | Uint8Array | undefined,
+    signal: init?.signal ?? undefined,
+  });
+  res.body.resume();
+  return new Response(null, { status: res.status });
+};
 
 export type Fetched = { url: string; status: number; contentType: string; body: string };
 

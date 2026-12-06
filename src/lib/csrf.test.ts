@@ -4,11 +4,11 @@ import { isSameOriginRequest, type OriginCheck } from "./csrf";
 const base: OriginCheck = {
   method: "POST",
   path: "/settings",
-  origin: "https://bellhop.thalorlabs.app",
+  origin: "https://ostel.thalorlabs.app",
   secFetchSite: "same-origin",
-  host: "bellhop.thalorlabs.app",
+  host: "ostel.thalorlabs.app",
   forwardedHost: null,
-  appOrigin: "https://bellhop.thalorlabs.app",
+  appOrigin: "https://ostel.thalorlabs.app",
 };
 const ok = (o: Partial<OriginCheck>) => isSameOriginRequest({ ...base, ...o });
 
@@ -20,8 +20,8 @@ describe("isSameOriginRequest", () => {
   });
   it("blocks other origins on mutations", () => {
     expect(ok({ origin: "https://evil.test", secFetchSite: "cross-site" })).toBe(false);
-    expect(ok({ origin: "https://bellhop.thalorlabs.app.evil.test" })).toBe(false);
-    expect(ok({ method: "DELETE", origin: "http://bellhop.thalorlabs.app:8080" })).toBe(false);
+    expect(ok({ origin: "https://ostel.thalorlabs.app.evil.test" })).toBe(false);
+    expect(ok({ method: "DELETE", origin: "http://ostel.thalorlabs.app:8080" })).toBe(false);
   });
   it("blocks Origin: null and garbage", () => {
     expect(ok({ origin: "null" })).toBe(false);
@@ -43,5 +43,9 @@ describe("isSameOriginRequest", () => {
     expect(ok({ path: "/api/stripe/webhook", origin: null, secFetchSite: "cross-site" })).toBe(true);
     expect(ok({ path: "/api/stripe/webhook/x", origin: "https://evil.test" })).toBe(false);
     expect(ok({ path: "/api/inbox/stream", origin: "https://evil.test" })).toBe(false);
+  });
+  it("exempts the bearer-key REST API (no cookies are used there)", () => {
+    expect(ok({ path: "/api/v1/conversations/c1/messages", origin: "https://zapier.test" })).toBe(true);
+    expect(ok({ path: "/api/v1x", origin: "https://evil.test" })).toBe(false);
   });
 });

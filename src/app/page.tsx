@@ -1,17 +1,32 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import Script from "next/script";
-import { BellMark, Logo } from "@/components/logo";
-import { getDemoWidgetKey } from "@/lib/demo";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { customHostFor } from "@/lib/agency/custom-host";
+import { DoorMark, Logo } from "@/components/logo";
+import { getDemoWidgetKey } from "@/lib/demo/widget-key";
+import { widgetScriptPath } from "@/lib/widget-asset";
+import { foundingConfigured, foundingOffer } from "@/lib/billing/stripe";
+import { foundingLimit } from "@/lib/billing/founding";
+import { PLAN_LABEL, PLAN_PRICE } from "@/lib/plan";
+import { AI_TOPUP_LABEL, creditsNote } from "@/lib/pricing";
+import { PlanPrice } from "@/components/plan-price";
+import { TryDemo } from "@/components/try-demo";
+import { platformAiConfigured } from "@/lib/agency/context";
+import { PlanCard, PlanHelper, PlanTerms } from "@/components/plan-cards";
+import { parseFitAnswers, recommendPlan } from "@/lib/plan-fit";
+import type { Plan } from "@/generated/prisma/enums";
 
 export const metadata: Metadata = {
-  title: { absolute: "Bellhop — your website's front desk" },
-  description: "AI answers from your own site, plus live chat with your team. $19/mo flat, unlimited seats, unlimited AI answers. Bring your own AI key.",
+  title: { absolute: "Ostel — your website's front desk" },
+  description: "AI answers from your own site, plus live chat with your team. $29/mo flat, unlimited seats, unlimited AI answers. Bring your own AI key.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Bellhop — your website's front desk",
-    description: "$19/mo flat. Unlimited seats, unlimited AI answers, and a real human when it matters.",
+    title: "Ostel — your website's front desk",
+    description: "$29/mo flat. Unlimited seats, unlimited AI answers, and a real human when it matters.",
     url: "/",
-    siteName: "Bellhop",
+    siteName: "Ostel",
     type: "website",
   },
   twitter: { card: "summary_large_image" },
@@ -20,18 +35,16 @@ export const metadata: Metadata = {
 const REF = /^[a-z0-9]{4,32}$/i;
 
 const steps = [
-  { title: "Connect your AI", body: "One click with OpenRouter, or paste an OpenAI, Anthropic or OpenRouter key. Set a monthly spend cap if you like." },
-  { title: "Point it at your site", body: "Bellhop reads your pages, docs and PDFs. Answers come from your words, with links to the source." },
-  { title: "Paste one line", body: "Drop the script tag on your site. The AI answers, and anything it can't handle comes to your team's inbox, live." },
+  { title: "Connect your AI", body: "Already use an AI service? Paste your key. New to this? We set one up with you in one click. On Business and Agency, AI is included." },
+  { title: "Point it at your site", body: "Type your website address. Ostel reads your pages, so answers come from your own words, with links to the source." },
+  { title: "Paste one line", body: "Copy one line of code into your site (we show you how for WordPress, Wix, Shopify and more). Anything the AI can't answer goes to your team." },
 ];
 
-const free = ["Unlimited seats", "1 widget", "Up to 20 knowledge pages", "Unlimited AI answers on your key", "Email + webhook alerts", "“Powered by Bellhop” badge"];
-const pro = ["Unlimited seats", "Unlimited widgets", "Unlimited knowledge pages", "Unlimited AI answers on your key", "Remove the badge, custom branding", "Slack + priority email alerts"];
 
 const faq = [
   {
     q: "What does “bring your own key” mean?",
-    a: "Bellhop uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $19 with unlimited answers.",
+    a: "Ostel uses your AI account (OpenRouter, OpenAI or Anthropic) to write answers. You pay the provider directly at their price, usually cents per day for a small site, and we never mark it up. That's why we can charge a flat $29 with unlimited answers. On Business and Agency, AI is included up to a hard monthly cap, so you don't need a key at all.",
   },
   {
     q: "Is my API key safe?",
@@ -46,8 +59,24 @@ const faq = [
     a: "No. The Free plan is free forever, with unlimited seats. Upgrade to Pro when you need more widgets, more pages or your own branding.",
   },
   {
+    q: "What are AI credits?",
+    a: `Business and Agency come with AI included, so you don't need an AI key. Business: ${creditsNote(2_000)} Agency: ${creditsNote(5_500)} Shared by all your clients. 1 credit is about 1 typical chat; very long or complex chats use 2–3. If they run out, nothing breaks: visitors are connected with your team, and you can add a top-up (${AI_TOPUP_LABEL}), connect your own AI key, or wait for your billing date. We never charge more than you bought.`,
+  },
+  {
+    q: "What are the Business plan's limits?",
+    a: `Business is $89/mo for one business. AI is included: 2,000 AI credits a month, about 2,000 chats. After that, your own AI key takes over if you've connected one; otherwise chats go to your team until your billing date, or you add a top-up (${AI_TOPUP_LABEL}). Text alerts: 100 a month (+300 for $10). You also get one support email inbox, one sending domain, one custom domain, full white-label, monthly reports and CSV exports.`,
+  },
+  {
+    q: "What are the Agency plan's limits?",
+    a: `Agency is $249/mo for 15 client workspaces. AI is included: 5,500 AI credits a month, about 5,500 chats, shared by your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add a top-up (${AI_TOPUP_LABEL}). Text alerts: 300 a month (+300 for $10).`,
+  },
+  {
+    q: "What is founding-member pricing?",
+    a: `The first ${foundingLimit()} paying workspaces get Pro for $${PLAN_PRICE.PRO.founding}, Business for $${PLAN_PRICE.BUSINESS.founding} or Agency for $${PLAN_PRICE.AGENCY.founding} a month, locked for as long as the subscription stays active, even if you switch plans. If you cancel, the founding price ends and a new subscription is at the regular price.`,
+  },
+  {
     q: "Can I cancel?",
-    a: "Any time, from the billing page. You keep Pro until the end of the period you paid for, then drop back to Free. Nothing is deleted.",
+    a: "Any time, from the billing page. You keep your plan until the end of the period you paid for, then drop back to Free. Nothing is deleted.",
   },
 ];
 
@@ -66,10 +95,19 @@ function Cta({ href, children = "Start free", ghost = false }: { href: string; c
   );
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
-  const { ref } = await searchParams;
-  const signup = ref && REF.test(ref) ? `/signup?ref=${encodeURIComponent(ref)}` : "/signup";
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  // An agency's custom domain is a branded client login, never our marketing page.
+  if (await customHostFor((await headers()).get("host"))) redirect("/login");
+  const sp = await searchParams;
+  const ref = sp.ref && REF.test(sp.ref) ? sp.ref : undefined;
+  const signup = ref ? `/signup?ref=${encodeURIComponent(ref)}` : "/signup";
+  const signupFor = (plan: Plan) => `/signup?plan=${plan}${ref ? `&ref=${encodeURIComponent(ref)}` : ""}`;
+  const answers = parseFitAnswers(sp);
+  const fit = answers ? recommendPlan(answers) : null;
   const demoKey = await getDemoWidgetKey();
+  const demoEnabled = platformAiConfigured();
+  const offer = await foundingOffer();
+  const plans = ["FREE", "PRO", "BUSINESS", "AGENCY"] as const;
 
   return (
     <div className="mx-auto max-w-5xl px-6">
@@ -92,14 +130,37 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         <section className="py-20 sm:py-28">
           <h1 className="max-w-3xl text-4xl leading-tight sm:text-6xl">Your website&apos;s front desk.</h1>
           <p className="mt-6 max-w-xl text-lg text-ink/80">
-            $19/mo flat, unlimited seats, unlimited AI answers. Bellhop answers visitors from your own pages and hands the tricky ones to a real
+            $29/mo flat, unlimited seats, unlimited AI answers. Ostel answers visitors from your own pages and hands the tricky ones to a real
             person on your team.
           </p>
+          {offer && foundingConfigured("PRO") && (
+            <p className="mt-3 text-sm text-stone" data-testid="hero-founding">
+              Founding members pay <s>${PLAN_PRICE.PRO.regular}</s> <span className="text-ember">${PLAN_PRICE.PRO.founding}/mo</span>, locked while subscribed.{" "}
+              {offer.left} of {offer.limit} spots left.
+            </p>
+          )}
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Cta href={signup} />
+            {demoEnabled && (
+              <a href="#try" className="inline-block rounded-md border border-line bg-card px-5 py-3 text-sm font-medium hover:border-stone">
+                Try it on your website
+              </a>
+            )}
             {demoKey && <span className="text-sm text-stone">Or try the chat in the corner. It&apos;s the real thing.</span>}
           </div>
         </section>
+
+        {demoEnabled && (
+          <section id="try" aria-labelledby="try-title" className="scroll-mt-6 border-t border-line py-20">
+            <h2 id="try-title" className="text-3xl">
+              Try it on your website
+            </h2>
+            <p className="mt-3 max-w-2xl text-ink/80">
+              See how Ostel would answer your own customers, using only what your website says, with links to the page each answer came from.
+            </p>
+            <TryDemo signupHref={signup} />
+          </section>
+        )}
 
         <section aria-labelledby="compare" className="border-t border-line py-20">
           <h2 id="compare" className="text-3xl">
@@ -114,7 +175,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
                 <tr className="border-b border-line text-stone">
                   <th className="p-4 font-normal" />
                   <th className="p-4 font-normal">Intercom</th>
-                  <th className="p-4 font-medium text-ink">Bellhop Pro</th>
+                  <th className="p-4 font-medium text-ink">Ostel Pro</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -131,7 +192,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
                 <tr>
                   <th className="p-4 font-normal text-stone">5 people, 500 AI answers a month</th>
                   <td className="p-4">≈ $640 / month</td>
-                  <td className="p-4 font-medium">$19 / month + a few dollars of AI usage</td>
+                  <td className="p-4 font-medium">$29 / month + a few dollars of AI usage</td>
                 </tr>
               </tbody>
             </table>
@@ -159,34 +220,51 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
 
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-6 border-t border-line py-20">
           <h2 id="pricing-title" className="text-3xl">
-            Two plans. Both have unlimited seats.
+            Four plans. All have unlimited seats.
           </h2>
-          <div className="mt-10 grid gap-6 sm:grid-cols-2">
-            {[
-              { name: "Free", price: "$0", note: "forever", items: free, cta: "Start free" },
-              { name: "Pro", price: "$19", note: "per month, flat", items: pro, cta: "Start free, upgrade anytime" },
-            ].map((p) => (
-              <div key={p.name} className={`flex flex-col rounded-xl border bg-card p-6 ${p.name === "Pro" ? "border-ember" : "border-line"}`}>
-                <h3 className="text-xl">{p.name}</h3>
-                <p className="mt-3">
-                  <span className="font-serif text-4xl">{p.price}</span> <span className="text-sm text-stone">{p.note}</span>
-                </p>
-                <ul className="mt-6 flex-1 space-y-2 text-sm">
-                  {p.items.map((item) => (
-                    <li key={item} className="flex gap-2">
-                      <span className="text-moss" aria-hidden="true">
-                        ✓
-                      </span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-8">
-                  <Cta href={signup} ghost={p.name === "Free"}>{p.cta}</Cta>
-                </div>
-              </div>
-            ))}
+          {offer ? (
+            <p className="mt-3 max-w-2xl text-ink/80" data-testid="founding-left">
+              Founding members: the first {offer.limit} paying workspaces keep a lower price for as long as they stay subscribed.{" "}
+              <span className="font-medium text-ember">
+                {offer.left} of {offer.limit} founding spots left.
+              </span>
+            </p>
+          ) : null}
+          <div className="mt-8 max-w-2xl">
+            <PlanHelper action="/#plan-helper" answers={answers} hidden={{ ref }} />
           </div>
+          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            {plans.map((plan) => {
+              const founding = !!offer && plan !== "FREE" && foundingConfigured(plan);
+              return (
+                <PlanCard
+                  key={plan}
+                  plan={plan}
+                  highlighted={!fit && plan === "PRO"}
+                  fit={fit?.plan === plan ? fit.why : null}
+                  price={
+                    plan === "FREE" ? (
+                      <p>
+                        <span className="font-serif text-4xl">$0</span> <span className="text-sm text-stone">forever</span>
+                      </p>
+                    ) : (
+                      <PlanPrice plan={plan} founding={founding} spots={founding ? offer : null} large />
+                    )
+                  }
+                  cta={
+                    <Cta href={signupFor(plan)} ghost={plan === "FREE"}>
+                      {plan === "FREE" ? "Start free" : `Start free, then ${PLAN_LABEL[plan]}`}
+                    </Cta>
+                  }
+                />
+              );
+            })}
+          </div>
+          <PlanTerms />
+          <p className="mt-4 text-xs text-stone">
+            AI credits on Business and Agency have a hard limit, so you&apos;re never charged extra. When they&apos;re used up, your own AI key takes over or
+            chats go to your team. Top-ups: {AI_TOPUP_LABEL}, +300 texts for $10.
+          </p>
         </section>
 
         <section id="faq" aria-labelledby="faq-title" className="scroll-mt-6 border-t border-line py-20">
@@ -209,9 +287,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         </section>
 
         <section className="border-t border-line py-24 text-center">
-          <BellMark className="mx-auto h-10 w-10" />
-          <h2 className="mt-6 text-3xl sm:text-4xl">Ring the bell.</h2>
-          <p className="mt-3 text-ink/80">Free forever for one widget. No card needed.</p>
+          <DoorMark className="mx-auto h-10 w-10" />
+          <h2 className="mt-6 text-3xl sm:text-4xl">Come on in.</h2>
+          <p className="mt-3 text-ink/80">Free forever for one website. No card needed.</p>
           <div className="mt-8">
             <Cta href={signup} />
           </div>
@@ -219,11 +297,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
       </main>
 
       <footer className="flex flex-col gap-2 border-t border-line py-8 text-xs text-stone sm:flex-row sm:justify-between">
-        <span>Bellhop by Thalor Labs</span>
-        <span>bellhop.thalorlabs.app</span>
+        <span>Ostel by Thalor Labs</span>
+        <span className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href="/docs/api" className="hover:underline">
+            API
+          </Link>
+          <Link href="/terms" className="hover:underline">
+            Terms
+          </Link>
+          <Link href="/privacy" className="hover:underline">
+            Privacy
+          </Link>
+          <a href="mailto:support@thalorlabs.app" className="hover:underline">
+            support@thalorlabs.app
+          </a>
+        </span>
       </footer>
 
-      {demoKey && <Script src="/widget.js" data-key={demoKey} strategy="afterInteractive" />}
+      {demoKey && <Script src={widgetScriptPath()} data-key={demoKey} strategy="afterInteractive" />}
     </div>
   );
 }

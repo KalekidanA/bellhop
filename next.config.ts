@@ -7,7 +7,15 @@ const nextConfig: NextConfig = {
   // Knowledge uploads are capped at 10 MB; leave room for multipart overhead.
   // widget.js has a fixed URL on customer sites: short cache so updates roll out quickly.
   headers: async () => [
-    { source: "/widget.js", headers: [{ key: "Cache-Control", value: "public, max-age=300, stale-while-revalidate=86400" }] },
+    // s-maxage lets Cloudflare hold it for 5 minutes too; a deploy rolls out within ~5 minutes.
+    { source: "/widget.js", headers: [{ key: "Cache-Control", value: "public, max-age=300, s-maxage=300, stale-while-revalidate=86400" }] },
+    // Content-hashed copy: never changes, cache for a year everywhere.
+    { source: "/widget.:hash([0-9a-f]{10}).js", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+    // Icons, logos, OG art: a day in browsers, a week at the CDN.
+    { source: "/:file(.*\\.(?:svg|png|ico|webp|jpg))", headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800" }] },
+    { source: "/widget-manifest.json", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    // The service worker must update promptly; browsers re-check it, but never let a CDN pin an old one.
+    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     {
       source: "/:path*",
       headers: [

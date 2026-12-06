@@ -1,6 +1,6 @@
 // Phase 5 browser check: realtime inbox + signed webhook alerts, against a dev server started with
-// BELLHOP_FAKE_AI_URL and ALLOW_PRIVATE_CRAWL=1 (so the local webhook receiver is allowed).
-// Usage: node scripts/fake-ai.mjs 4010 & BELLHOP_FAKE_AI_URL=… ALLOW_PRIVATE_CRAWL=1 npm run dev & npx tsx scripts/phase5-e2e.ts
+// OSTEL_FAKE_AI_URL and ALLOW_PRIVATE_CRAWL=1 (so the local webhook receiver is allowed).
+// Usage: node scripts/fake-ai.mjs 4010 & OSTEL_FAKE_AI_URL=… ALLOW_PRIVATE_CRAWL=1 npm run dev & npx tsx scripts/phase5-e2e.ts
 import "dotenv/config";
 import { createServer } from "node:http";
 import { chromium, type Page } from "playwright";
@@ -27,20 +27,20 @@ const hooks: Hook[] = [];
 const receiver = createServer(async (req, res) => {
   let body = "";
   for await (const c of req) body += c;
-  hooks.push({ body, signature: req.headers["bellhop-signature"] as string, type: req.headers["bellhop-event"] as string });
+  hooks.push({ body, signature: req.headers["ostel-signature"] as string, type: req.headers["ostel-event"] as string });
   res.writeHead(200).end("ok");
 }).listen(4020);
 
 async function login(page: Page) {
   await page.goto(`${base}/login`);
-  await page.getByLabel("Email").fill("demo@bellhop.dev");
-  await page.getByLabel("Password").fill("bellhop-demo");
+  await page.getByLabel("Email").fill("demo@ostel.dev");
+  await page.getByLabel("Password").fill("ostel-demo");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL(/\/inbox/);
 }
 
 async function main() {
-  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } } });
+  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } } });
   await db.alertChannel.deleteMany({ where: { workspaceId: ws.id } });
   // An OpenAI-type key so the fake provider answers.
   const sealed = encryptSecret("sk-fake-phase5-0000", `aicred:${ws.id}`);
@@ -61,7 +61,7 @@ async function main() {
   await agent.getByLabel("Channel").selectOption("WEBHOOK");
   await agent.getByLabel("Webhook URL").fill("http://127.0.0.1:4020/hook");
   await agent.getByRole("button", { name: "Add channel" }).click();
-  const secret = (await agent.locator("code").first().textContent({ timeout: 10_000 }))?.trim() ?? "";
+  const secret = (await agent.locator("code", { hasText: /^whsec_/ }).first().textContent({ timeout: 10_000 }))?.trim() ?? "";
   check(/^whsec_/.test(secret), "webhook secret shown once");
   await agent.getByRole("button", { name: "Send test" }).click();
   check(await until(() => hooks.some((h) => h.type === "ping")), "test ping delivered");

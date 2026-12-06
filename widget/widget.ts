@@ -1,8 +1,9 @@
-// Bellhop embed: <script src="…/widget.js" data-key="PUBLIC_KEY" async></script>
+// Ostel embed: <script src="…/widget.js" data-key="PUBLIC_KEY" async></script>
 // Built by scripts/build-widget.mjs into public/widget.js (must stay < 25KB gzipped).
 import type { ConversationEvent, PublicMessage } from "../src/lib/realtime/events";
 import type { PublicWidgetConfig } from "../src/lib/widget-config";
 import { css } from "./styles";
+import { strings } from "./i18n";
 
 type Status = "AI_HANDLING" | "NEEDS_HUMAN" | "HUMAN_HANDLING" | "RESOLVED";
 type Saved = { c?: string; t?: number; e?: string; o?: boolean };
@@ -43,19 +44,20 @@ function boot(script: HTMLScriptElement) {
   const preview = script.hasAttribute("data-preview");
   const target = script.dataset.target ? document.querySelector<HTMLElement>(script.dataset.target) : null;
   // One widget per page (per preview box in the dashboard), even if the snippet is pasted twice.
-  const win = window as unknown as { __bellhop?: DOMStringMap };
-  const owner: DOMStringMap = target ? target.dataset : (win.__bellhop ??= {});
-  if (!/^[\w-]{4,80}$/.test(key) || owner.bellhop) return;
-  owner.bellhop = "1";
+  const win = window as unknown as { __ostel?: DOMStringMap };
+  const owner: DOMStringMap = target ? target.dataset : (win.__ostel ??= {});
+  if (!/^[\w-]{4,80}$/.test(key) || owner.ostel) return;
+  owner.ostel = "1";
 
   const api = `${new URL(script.src, location.href).origin}/api/public/widget/${encodeURIComponent(key)}`;
+  const t = strings(script.dataset.lang, ...(navigator.languages ?? []), navigator.language);
 
-  let visitorId = store.get("bellhop:vid") ?? "";
+  let visitorId = store.get("ostel:vid") ?? "";
   if (!ID_RE.test(visitorId)) {
     visitorId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    store.set("bellhop:vid", visitorId);
+    store.set("ostel:vid", visitorId);
   }
-  const stateKey = `bellhop:${key}`;
+  const stateKey = `ostel:${key}`;
   let saved: Saved = {};
   try {
     saved = JSON.parse(store.get(stateKey) ?? "{}") ?? {};
@@ -75,33 +77,34 @@ function boot(script: HTMLScriptElement) {
   const loadedAt = Date.now();
 
   // ---- DOM ----
-  const host = h("div", { "data-bellhop": "" });
+  const host = h("div", { "data-ostel": "" });
   const root = host.attachShadow({ mode: "open" });
   const avatar = h("span", { className: "av" });
   const title = h("b");
-  const minimize = h("button", { type: "button", "aria-label": "Minimize chat", textContent: "×" });
+  const minimize = h("button", { type: "button", "aria-label": t.minimize, textContent: "×" });
   const list = h("div", { className: "m", role: "log", "aria-live": "polite" });
   const greeting = h("div", { className: "b a" });
+  const quick = h("div", { className: "q" });
   const typing = h("div", { className: "t", hidden: true });
-  const human = h("button", { type: "button", className: "h", textContent: "Talk to a human" });
-  const offline = h("label", { className: "off", hidden: true }, "Nobody's around right now. Leave your email and we'll reply there.");
-  const email = h("input", { type: "email", placeholder: "you@example.com", autocomplete: "email", "aria-label": "Your email" });
-  const text = h("textarea", { rows: 1, placeholder: "Write a message…", "aria-label": "Message", maxLength: 4000 });
-  const sendBtn = h("button", { type: "submit", className: "send", textContent: "Send" });
+  const human = h("button", { type: "button", className: "h", textContent: t.human });
+  const offline = h("label", { className: "off", hidden: true }, t.offline);
+  const email = h("input", { type: "email", placeholder: "you@example.com", autocomplete: "email", "aria-label": t.emailLabel });
+  const text = h("textarea", { rows: 1, placeholder: t.placeholder, "aria-label": t.messageLabel, maxLength: 4000 });
+  const sendBtn = h("button", { type: "submit", className: "send", textContent: t.send });
   const err = h("div", { className: "err", role: "alert", hidden: true });
   const form = h("form", {}, offline, email, h("div", { className: "row" }, text, sendBtn), err);
-  const badge = h("a", { target: "_blank", rel: "noopener", textContent: "Powered by Bellhop" });
+  const badge = h("a", { target: "_blank", rel: "noopener" });
   const footer = h("div", { className: "f" }, badge);
-  const panel = h("div", { className: "p", role: "dialog", hidden: true }, h("header", {}, avatar, title, minimize), list, typing, human, form, footer);
+  const panel = h("div", { className: "p", role: "dialog", hidden: true, lang: t.lang, dir: t.rtl ? "rtl" : "ltr" }, h("header", {}, avatar, title, minimize), list, typing, human, form, footer);
   const dot = h("span", { className: "dot", hidden: true });
-  const launcher = h("button", { type: "button", className: "l", "aria-label": "Open chat", "aria-expanded": "false" }, dot);
+  const launcher = h("button", { type: "button", className: "l", "aria-label": t.open, "aria-expanded": "false" }, dot);
   launcher.insertAdjacentHTML(
     "afterbegin",
     '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 18h16M6 18a6 6 0 0 1 12 0M12 9V7M10.5 6.5h3"/></svg>',
   );
   const wrap = h("div", { className: target ? "w inline" : "w" }, panel, launcher);
   root.append(h("style", { textContent: css }), wrap);
-  list.append(greeting);
+  list.append(greeting, quick);
 
   function applyConfig() {
     wrap.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(cfg.primaryColor) ? cfg.primaryColor : "#D9572B");
@@ -110,8 +113,17 @@ function boot(script: HTMLScriptElement) {
     const img = safeUrl(cfg.botAvatarUrl);
     avatar.replaceChildren(img ? h("img", { src: img, alt: "" }) : cfg.botName.slice(0, 1).toUpperCase());
     greeting.textContent = cfg.greeting;
+    quick.replaceChildren(
+      ...(cfg.quickQuestions ?? []).map((q) => {
+        const b = h("button", { type: "button", textContent: q });
+        b.onclick = () => void send(q);
+        return b;
+      }),
+    );
     footer.hidden = !cfg.showBadge;
-    badge.href = cfg.badgeUrl;
+    // White-label widgets never put our name in the visitor's DOM.
+    badge.textContent = cfg.showBadge ? "Powered by Ostel" : "";
+    badge.href = cfg.showBadge ? cfg.badgeUrl : "";
     refresh();
   }
 
@@ -120,6 +132,7 @@ function boot(script: HTMLScriptElement) {
     cfg.offlineEmailCapture && !cfg.teamOnline && !saved.e && (!cfg.aiAvailable || HUMAN_STATUSES.includes(status));
 
   function refresh() {
+    quick.hidden = !!convId || !quick.childElementCount;
     human.hidden = HUMAN_STATUSES.includes(status);
     offline.hidden = email.hidden = !needEmail();
     email.required = !email.hidden;
@@ -211,7 +224,7 @@ function boot(script: HTMLScriptElement) {
         drafts.delete(e.draftId);
         break;
       case "typing":
-        typing.textContent = `${e.name || "Someone"} is typing…`;
+        typing.textContent = t.typing.replace("%s", e.name || t.someone);
         typing.hidden = false;
         clearTimeout(typingTimer);
         typingTimer = window.setTimeout(() => (typing.hidden = true), 4000);
@@ -263,10 +276,11 @@ function boot(script: HTMLScriptElement) {
           visitorEmail: email.hidden ? undefined : email.value.trim(),
           pageUrl: location.href,
           referrer: document.referrer,
+          lang: script.dataset.lang || navigator.language,
         }),
       });
       if (!res.ok) {
-        showError(res.status === 429 ? "You're sending messages too quickly. Try again in a moment." : "Message not sent. Please try again.");
+        showError(res.status === 429 ? t.tooFast : t.notSent);
         return false;
       }
       const data = (await res.json()) as { conversationId: string; message: PublicMessage };
@@ -278,7 +292,7 @@ function boot(script: HTMLScriptElement) {
       connect();
       return true;
     } catch {
-      showError("Can't reach the chat right now. Please try again.");
+      showError(t.unreachable);
       return false;
     } finally {
       sendBtn.disabled = human.disabled = false;
@@ -288,7 +302,7 @@ function boot(script: HTMLScriptElement) {
   function setOpen(open: boolean) {
     panel.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
-    launcher.setAttribute("aria-label", open ? "Close chat" : "Open chat");
+    launcher.setAttribute("aria-label", open ? t.close : t.open);
     saved.o = open;
     if (!preview) save();
     if (open) {
@@ -302,7 +316,7 @@ function boot(script: HTMLScriptElement) {
   launcher.onclick = () => setOpen(!!panel.hidden);
   minimize.onclick = () => setOpen(false);
   wrap.onkeydown = (e) => e.key === "Escape" && !target && setOpen(false);
-  human.onclick = () => void send("I'd like to talk to a human, please.", true);
+  human.onclick = () => void send(t.humanMessage, true);
   form.onsubmit = async (e) => {
     e.preventDefault();
     const content = text.value.trim();
@@ -332,24 +346,24 @@ function boot(script: HTMLScriptElement) {
       cfg = c;
       applyConfig();
       (target ?? document.body).append(host);
-      // Live preview in the dashboard: unsaved settings arrive as `bellhop:config` events.
+      // Live preview in the dashboard: unsaved settings arrive as `ostel:config` events.
       if (preview) {
         const onConfig = (e: Event) => ((cfg = { ...cfg, ...(e as CustomEvent).detail }), applyConfig());
         const onUnmount = (e: Event) => {
           if ((e as CustomEvent).detail !== script.dataset.target) return;
           es?.close();
           host.remove();
-          delete owner.bellhop;
-          window.removeEventListener("bellhop:config", onConfig);
-          window.removeEventListener("bellhop:unmount", onUnmount);
+          delete owner.ostel;
+          window.removeEventListener("ostel:config", onConfig);
+          window.removeEventListener("ostel:unmount", onUnmount);
         };
-        window.addEventListener("bellhop:config", onConfig);
-        window.addEventListener("bellhop:unmount", onUnmount);
+        window.addEventListener("ostel:config", onConfig);
+        window.addEventListener("ostel:unmount", onUnmount);
       }
       if (preview || saved.o) setOpen(true);
       else if (convId && Date.now() - (saved.t ?? 0) < DAY) connect();
     })
-    .catch((s) => console.warn("[bellhop] widget disabled:", s));
+    .catch((s) => console.warn("[ostel] widget disabled:", s));
 }
 
 const current = document.currentScript as HTMLScriptElement | null;

@@ -14,6 +14,8 @@ const body = z.object({
   visitorEmail: z.email().max(254).nullish(),
   pageUrl: optional(2000),
   referrer: optional(2000),
+  /** navigator.language: a hint for the visitor's language. */
+  lang: optional(35),
 });
 
 export async function OPTIONS(req: Request, ctx: { params: Promise<{ publicKey: string }> }) {
@@ -30,8 +32,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ publicKey: str
   if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400, headers: found.cors });
 
   const h = req.headers;
+  const { lang, ...input } = parsed.data;
   const result = await postVisitorMessage(found.widget, {
-    ...parsed.data,
+    ...input,
+    browserLanguage: lang,
     userAgent: h.get("user-agent")?.slice(0, 500) ?? null,
     country: h.get("cf-ipcountry") ?? h.get("x-vercel-ip-country") ?? null,
   });

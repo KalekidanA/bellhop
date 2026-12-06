@@ -3,10 +3,17 @@ import type { AiProvider } from "@/generated/prisma/enums";
 import { getOpenRouterKeyInfo } from "./openrouter";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type ChatRequest = { system: string; messages: ChatMessage[]; maxTokens?: number; signal?: AbortSignal };
+export type ChatRequest = {
+  system: string;
+  messages: ChatMessage[];
+  maxTokens?: number;
+  signal?: AbortSignal;
+  /** OpenAI-compatible only: extra request fields (e.g. OpenRouter `usage`, `provider.max_price`). */
+  extraBody?: Record<string, unknown>;
+};
 export type ChatEvent =
   | { type: "text"; text: string }
-  | { type: "done"; model: string; promptTokens: number | null; completionTokens: number | null; refused?: boolean };
+  | { type: "done"; model: string; promptTokens: number | null; completionTokens: number | null; refused?: boolean; costUsd?: number | null };
 
 export type ProviderCredential = { provider: AiProvider; apiKey: string; chatModel: string; embedModel: string | null };
 
@@ -17,7 +24,7 @@ const OPENAI_COMPAT_BASE: Record<Exclude<AiProvider, "ANTHROPIC">, string> = {
 
 export // Dev/test only: point OpenAI-compatible calls at a local fake provider.
 const compatBase = (provider: AiProvider) =>
-  (process.env.NODE_ENV !== "production" && process.env.BELLHOP_FAKE_AI_URL) ||
+  (process.env.NODE_ENV !== "production" && process.env.OSTEL_FAKE_AI_URL) ||
   OPENAI_COMPAT_BASE[provider as keyof typeof OPENAI_COMPAT_BASE];
 
 export class AiProviderError extends Error {
@@ -40,8 +47,8 @@ async function providerFetch(url: string, init: RequestInit) {
 function compatHeaders(cred: ProviderCredential) {
   const headers: Record<string, string> = { Authorization: `Bearer ${cred.apiKey}`, "Content-Type": "application/json" };
   if (cred.provider === "OPENROUTER") {
-    headers["HTTP-Referer"] = process.env.APP_URL ?? "https://bellhop.thalorlabs.app";
-    headers["X-Title"] = "Bellhop";
+    headers["HTTP-Referer"] = process.env.APP_URL ?? "https://ostel.thalorlabs.app";
+    headers["X-Title"] = "Ostel";
   }
   return headers;
 }
@@ -82,25 +89,29 @@ async function* chatOpenAICompat(cred: ProviderCredential, req: ChatRequest): As
       stream_options: { include_usage: true },
       max_tokens: req.maxTokens ?? 2048,
       messages: [{ role: "system", content: req.system }, ...req.messages],
+      ...req.extraBody,
     }),
   });
   if (!res.ok || !res.body) throw new AiProviderError(`AI provider returned ${res.status}.`, res.status);
   let promptTokens: number | null = null;
   let completionTokens: number | null = null;
+  let costUsd: number | null = null;
   let model = cred.chatModel;
   for await (const chunk of parseSse(res.body)) {
     if (chunk.error) throw new AiProviderError("AI provider error mid-stream.");
     if (typeof chunk.model === "string") model = chunk.model;
-    const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
+    const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number; cost?: number } | undefined;
     if (usage) {
       promptTokens = usage.prompt_tokens ?? null;
       completionTokens = usage.completion_tokens ?? null;
+      // OpenRouter usage accounting: actual charge in USD credits.
+      if (typeof usage.cost === "number" && Number.isFinite(usage.cost)) costUsd = usage.cost;
     }
     const choices = chunk.choices as { delta?: { content?: string } }[] | undefined;
     const text = choices?.[0]?.delta?.content;
     if (text) yield { type: "text", text };
   }
-  yield { type: "done", model, promptTokens, completionTokens };
+  yield { type: "done", model, promptTokens, completionTokens, costUsd };
 }
 
 async function* chatAnthropic(cred: ProviderCredential, req: ChatRequest): AsyncGenerator<ChatEvent> {

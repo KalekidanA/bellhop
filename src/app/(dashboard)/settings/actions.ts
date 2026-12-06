@@ -3,13 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getCurrentWorkspace, requireRole, requireUser } from "@/lib/auth";
+import { getCurrentWorkspace, requireRole, requireUser, stepUpError } from "@/lib/auth";
+import { deleteWorkspace } from "@/lib/workspace-delete";
+import { confirmsName } from "@/lib/workspace-delete-rules";
 import { db } from "@/lib/db";
 import { createWorkspace } from "@/lib/workspace";
 import { getPlanLimits } from "@/lib/plan";
 import { sealString } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
-import { assertPublicHost } from "@/lib/knowledge/fetch";
+import { mailIdentity } from "@/lib/agency/branding";
+import { webhookUrlError } from "@/lib/webhook-url";
+import { MAX_SAVED_REPLIES, MAX_SAVED_REPLY_CHARS } from "@/lib/saved-replies";
 import { sendSlack, sendWebhook, webhookSecretAad } from "@/lib/alerts";
 import { newWebhookSecret } from "@/lib/webhook-signing";
 import { authRateLimited } from "@/lib/auth-limits";
@@ -43,7 +47,7 @@ export async function createOwnWorkspace(_: FormState, form: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const limited = await authRateLimited("workspace");
   if (limited) return { error: limited };
-  if ((await db.membership.count({ where: { userId: session.userId, role: "OWNER" } })) >= 10) return { error: "You can own up to 10 workspaces." };
+  if ((await db.membership.count({ where: { userId: session.userId, role: "OWNER", workspace: { agencyId: null } } })) >= 10) return { error: "You can own up to 10 workspaces." };
   const ws = await db.$transaction((tx) => createWorkspace(tx, { ownerId: session.userId, name: parsed.data }));
   await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: ws.id } });
   redirect("/inbox");
@@ -56,6 +60,20 @@ export async function switchWorkspace(form: FormData) {
     where: { userId_workspaceId: { userId: session.userId, workspaceId } },
   });
   if (member) await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: workspaceId } });
+  // From a push notification: open that chat after switching.
+  const c = String(form.get("c") ?? "");
+  redirect(member && /^[\w-]{1,40}$/.test(c) ? `/inbox?c=${c}` : "/inbox");
+}
+
+export async function deleteWorkspaceAction(_: FormState, form: FormData): Promise<FormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
+  const { workspace, session } = await requireRole("OWNER");
+  if (!confirmsName(form.get("confirm"), workspace.name)) return { error: `Type the workspace name (${workspace.name}) to confirm.` };
+  const result = await deleteWorkspace(workspace.id);
+  if ("error" in result) return { error: result.error };
+  await db.session.update({ where: { id: session.id }, data: { activeWorkspaceId: null } });
+  revalidatePath("/", "layout");
   redirect("/inbox");
 }
 
@@ -65,23 +83,9 @@ export type AlertFormState = { error?: string; ok?: string; secret?: string } | 
 
 const SLACK_URL = /^https:\/\/hooks\.slack\.com\/services\/[\w/]+$/;
 
-async function webhookUrlError(raw: string) {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return "Enter a full URL, like https://example.com/hooks/bellhop.";
-  }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && process.env.NODE_ENV !== "production")) return "Webhook URLs must use https.";
-  try {
-    await assertPublicHost(url);
-  } catch (err) {
-    return err instanceof Error ? err.message : "That URL can't be used.";
-  }
-  return null;
-}
-
 export async function addAlertChannel(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const kind = z.enum(["EMAIL", "WEBHOOK", "SLACK"]).safeParse(form.get("kind"));
   const target = String(form.get("target") ?? "").trim();
@@ -116,6 +120,8 @@ export async function deleteAlertChannel(form: FormData) {
 }
 
 export async function rotateWebhookSecret(_: AlertFormState, form: FormData): Promise<AlertFormState> {
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const { workspace } = await requireRole("ADMIN");
   const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id, kind: "WEBHOOK" } });
   if (!channel) return { error: "Webhook not found." };
@@ -128,19 +134,56 @@ export async function testAlertChannel(_: AlertFormState, form: FormData): Promi
   const { workspace } = await requireRole("ADMIN");
   const channel = await db.alertChannel.findFirst({ where: { id: formId(form), workspaceId: workspace.id } });
   if (!channel) return { error: "Channel not found." };
+  const { brand, from } = await mailIdentity(workspace.id);
   try {
     if (channel.kind === "EMAIL") {
-      await sendEmail({ to: channel.target, subject: `[${workspace.name}] Test alert from Bellhop`, text: "Alerts for this workspace will arrive here." });
+      await sendEmail({ to: channel.target, from, subject: `[${workspace.name}] Test alert from ${brand.name}`, text: "Alerts for this workspace will arrive here." });
     } else if (channel.kind === "WEBHOOK") {
       const id = `evt_test_${Date.now()}`;
       const body = JSON.stringify({ id, type: "ping", created: Math.floor(Date.now() / 1000), data: { workspace: { id: workspace.id, name: workspace.name } } });
       await sendWebhook(channel, body, "ping", id);
     } else {
       if (!getPlanLimits(workspace).slackAlerts) return { error: "Slack alerts are part of Pro." };
-      await sendSlack(channel.target, `Test alert from Bellhop for *${workspace.name}*. You're all set.`);
+      await sendSlack(channel.target, `Test alert from ${brand.name} for *${workspace.name}*. You're all set.`);
     }
   } catch (err) {
     return { error: `Test failed: ${err instanceof Error ? err.message : "unknown error"}` };
   }
   return { ok: "Test sent." };
+}
+
+/** Owners/admins: turn the Monday weekly summary email on or off for themselves. */
+export async function setWeeklySummary(form: FormData) {
+  const { membership } = await requireRole("ADMIN");
+  await db.membership.update({ where: { id: membership.id }, data: { weeklySummary: form.get("on") === "1" } });
+  revalidatePath("/settings");
+}
+
+// ---- Saved replies (Phase 16): shared by the whole team, any member can edit ----
+
+const savedReply = z.object({
+  title: z.string().trim().min(1, "Give it a short title.").max(80),
+  content: z.string().trim().min(1, "Write the reply.").max(MAX_SAVED_REPLY_CHARS, `Keep it under ${MAX_SAVED_REPLY_CHARS.toLocaleString("en-US")} characters.`),
+});
+
+export async function saveSavedReply(_: FormState, form: FormData): Promise<FormState> {
+  const { workspace } = await getCurrentWorkspace();
+  const parsed = savedReply.safeParse({ title: form.get("title"), content: form.get("content") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const id = form.get("id");
+  if (id) {
+    const { count } = await db.savedReply.updateMany({ where: { id: formId(form), workspaceId: workspace.id }, data: parsed.data });
+    if (!count) return { error: "That saved reply was removed." };
+  } else {
+    if ((await db.savedReply.count({ where: { workspaceId: workspace.id } })) >= MAX_SAVED_REPLIES) return { error: `That's the limit of ${MAX_SAVED_REPLIES} saved replies.` };
+    await db.savedReply.create({ data: { workspaceId: workspace.id, ...parsed.data } });
+  }
+  revalidatePath("/settings");
+  return { ok: id ? "Saved." : "Saved reply added. Type / in the inbox reply box to use it." };
+}
+
+export async function deleteSavedReply(form: FormData) {
+  const { workspace } = await getCurrentWorkspace();
+  await db.savedReply.deleteMany({ where: { id: formId(form), workspaceId: workspace.id } });
+  revalidatePath("/settings");
 }

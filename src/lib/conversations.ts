@@ -1,9 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { afterTeamMessage } from "@/lib/email-channel";
 import { publish } from "@/lib/realtime/bus";
 import { toPublicMessage } from "@/lib/messages";
 import { publishConversationSummary } from "@/lib/inbox";
+import { emitConversationEvent, emitMessageEvent } from "@/lib/api/events";
 import type { Prisma } from "@/generated/prisma/client";
+import { systemNote } from "@/lib/i18n/notes";
 
 // Team-side actions used by the inbox. Each checks the conversation belongs to the workspace.
 
@@ -27,10 +30,16 @@ async function setStatus(conversationId: string, data: Prisma.ConversationUpdate
 }
 
 /** An agent reply takes the conversation from the AI until it's resolved or handed back. */
-export async function agentReply(workspaceId: string, userId: string, conversationId: string, content: string) {
+export async function agentReply(
+  workspaceId: string,
+  userId: string,
+  conversationId: string,
+  content: string,
+  translated?: { language: string; translations: Record<string, string> },
+) {
   const convo = await owned(workspaceId, conversationId);
   const row = await db.message.create({
-    data: { conversationId, sender: "AGENT", authorId: userId, content },
+    data: { conversationId, sender: "AGENT", authorId: userId, content, ...(translated && { language: translated.language, translations: translated.translations }) },
     include: { author: { select: { name: true } } },
   });
   await db.conversation.update({
@@ -40,16 +49,21 @@ export async function agentReply(workspaceId: string, userId: string, conversati
   void publish(conversationId, { type: "message", message: toPublicMessage(row) });
   if (convo.status !== "HUMAN_HANDLING") void publish(conversationId, { type: "status", status: "HUMAN_HANDLING" });
   await publishConversationSummary(conversationId);
+  await afterTeamMessage(conversationId, row.id);
+  await emitMessageEvent(workspaceId, row.id);
+  return toPublicMessage(row);
 }
 
 export async function handBackToAi(workspaceId: string, conversationId: string) {
-  await owned(workspaceId, conversationId);
-  await setStatus(conversationId, { status: "AI_HANDLING", escalationReason: null }, "You're chatting with our assistant again.");
+  const convo = await owned(workspaceId, conversationId);
+  await setStatus(conversationId, { status: "AI_HANDLING", escalationReason: null }, systemNote("handback", convo.visitorLanguage));
 }
 
 export async function resolveConversation(workspaceId: string, conversationId: string) {
-  await owned(workspaceId, conversationId);
+  const convo = await owned(workspaceId, conversationId);
+  if (convo.status === "RESOLVED") return;
   await setStatus(conversationId, { status: "RESOLVED", unreadForTeam: false });
+  await emitConversationEvent(workspaceId, conversationId, "conversation.resolved");
 }
 
 /** Reopens a resolved conversation for the team (no alerts: someone is already looking at it). */

@@ -1,6 +1,6 @@
 // Phase 7 check: checkout, portal, signed Stripe webhooks and plan gating against a dev server.
 // Stripe itself is faked on :4040. Usage:
-//   BELLHOP_FAKE_STRIPE_URL=http://127.0.0.1:4040 npm run dev   (with STRIPE_* set in .env)
+//   OSTEL_FAKE_STRIPE_URL=http://127.0.0.1:4040 npm run dev   (with STRIPE_* set in .env)
 //   npx tsx scripts/phase7-e2e.ts
 import "dotenv/config";
 import { createServer } from "node:http";
@@ -48,8 +48,8 @@ const config = (key: string) => fetch(`${base}/api/public/widget/${key}/config`)
 
 async function login(page: Page) {
   await page.goto(`${base}/login`);
-  await page.getByLabel("Email").fill("demo@bellhop.dev");
-  await page.getByLabel("Password").fill("bellhop-demo");
+  await page.getByLabel("Email").fill("demo@ostel.dev");
+  await page.getByLabel("Password").fill("ostel-demo");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL(/\/inbox/);
 }
@@ -66,7 +66,7 @@ async function reset(wsId: string) {
 }
 
 async function main() {
-  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@bellhop.dev" } } } } });
+  const ws = await db.workspace.findFirstOrThrow({ where: { memberships: { some: { user: { email: "demo@ostel.dev" } } } } });
   const first = await reset(ws.id);
   if (!first) throw new Error("demo workspace has no widget");
   const browser = await chromium.launch();
@@ -77,7 +77,7 @@ async function main() {
     await page.goto(`${base}/widget`);
     await page.getByText("Free includes 1 widget.").waitFor({ timeout: 10_000 }).catch(() => {});
     check(await page.getByText("Free includes 1 widget.").isVisible(), "Free: add widget replaced by upgrade prompt");
-    check(await page.getByRole("checkbox", { name: /Powered by Bellhop/ }).isDisabled(), "Free: badge toggle locked");
+    check(await page.getByRole("checkbox", { name: /Powered by Ostel/ }).isDisabled(), "Free: badge toggle locked");
     check(await page.locator('a[href="/billing"]', { hasText: "Upgrade to Pro" }).first().isVisible(), "Free: upgrade link on /widget");
 
     const body = JSON.stringify({ id: "evt_x", type: "customer.subscription.deleted", created, data: { object: {} } });
@@ -85,14 +85,14 @@ async function main() {
     check((await send("customer.subscription.deleted", sub("sub_e2e", "canceled", ws.id), { sig: signWebhook("whsec_wrong", body) })).status === 400, "webhook: bad signature → 400");
 
     await page.goto(`${base}/billing`);
-    await page.getByRole("button", { name: "Upgrade to Pro, $19/mo" }).click();
+    await page.getByRole("button", { name: "Upgrade to Pro" }).click();
     await page.waitForURL(/checkout=success/);
-    check(await page.getByText("Pro turns on as soon as Stripe confirms").isVisible(), "checkout: back on billing with pending note");
+    check(await page.getByText("Your plan turns on as soon as Stripe confirms").isVisible(), "checkout: back on billing with pending note");
     const co = calls.find((c) => c.path === "/checkout/sessions");
     check(
       !!co && co.auth === `Bearer ${process.env.STRIPE_SECRET_KEY}` && co.form.get("mode") === "subscription" &&
         co.form.get("line_items[0][price]") === process.env.STRIPE_PRICE_PRO && co.form.get("client_reference_id") === ws.id &&
-        co.form.get("subscription_data[metadata][workspaceId]") === ws.id && co.form.get("customer_email") === "demo@bellhop.dev",
+        co.form.get("subscription_data[metadata][workspaceId]") === ws.id && co.form.get("customer_email") === "demo@ostel.dev",
       "checkout: session created with price, workspace reference and email",
     );
 
@@ -113,7 +113,7 @@ async function main() {
     check(calls.some((c) => c.path === "/billing_portal/sessions" && c.form.get("customer") === "cus_e2e"), "portal session opened for the customer");
 
     await page.goto(`${base}/widget`);
-    check(await page.getByRole("checkbox", { name: /Powered by Bellhop/ }).isEnabled(), "Pro: badge toggle unlocked");
+    check(await page.getByRole("checkbox", { name: /Powered by Ostel/ }).isEnabled(), "Pro: badge toggle unlocked");
     await page.getByRole("button", { name: "Add widget" }).click();
     await page.getByText("Website 2").first().waitFor({ timeout: 10_000 }).catch(() => {});
     const widgets = await db.widget.findMany({ where: { workspaceId: ws.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });

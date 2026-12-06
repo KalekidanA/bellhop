@@ -8,3 +8,8 @@ src/generated
 next-env.d.ts
 coverage
 public/widget.js
+/dist
+public/widget.*.js
+public/widget-manifest.json
+loadtest/fixtures.json
+/backups

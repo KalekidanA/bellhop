@@ -1,6 +1,9 @@
 "use client";
 
+import { useReportError } from "@/components/report-error";
+
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useReportError(error);
   return (
     <html lang="en">
       <body style={{ background: "#FAF7F2", color: "#1F1B16", fontFamily: "Georgia, serif", textAlign: "center", padding: "20vh 24px" }}>

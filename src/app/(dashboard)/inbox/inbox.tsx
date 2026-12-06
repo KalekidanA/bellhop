@@ -6,12 +6,18 @@ import type { ConversationSummary, PublicMessage } from "@/lib/realtime/events";
 import { useInboxEvents, useRealtime } from "@/components/realtime";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui";
-import { assignAction, conversationAction, listAction, openAction, replyAction, typingAction } from "./actions";
+import { fillSavedReply, matchSavedReplies, slashQuery } from "@/lib/saved-replies";
+import { SHORTCUTS, shortcutFor, stepIndex } from "@/lib/inbox-shortcuts";
+import { languageName, normalizeLang } from "@/lib/i18n/languages";
+import { assignAction, conversationAction, listAction, openAction, replyAction, translateAction, typingAction } from "./actions";
+
+const AUTO_TRANSLATE = "ostel_autotranslate";
 
 type Filter = "needs_human" | "ai" | "resolved";
 type Member = { id: string; name: string };
 type Thread = NonNullable<Awaited<ReturnType<typeof openAction>>>;
 type Draft = { id: string; text: string };
+type SavedReply = { id: string; title: string; content: string };
 
 const FILTERS: { key: Filter; label: string; statuses: ConversationStatus[] }[] = [
   { key: "needs_human", label: "Needs human", statuses: ["NEEDS_HUMAN", "HUMAN_HANDLING"] },
@@ -54,8 +60,10 @@ export function Inbox(props: {
   initialList: ConversationSummary[];
   initialSelected: string | null;
   members: Member[];
+  myName: string | null;
+  savedReplies: SavedReply[];
 }) {
-  const { me, members } = props;
+  const { me, members, myName, savedReplies } = props;
   const { setViewing } = useRealtime();
   const [filter, setFilter] = useState(props.initialFilter);
   const [mine, setMine] = useState(props.initialMine);
@@ -71,6 +79,59 @@ export function Inbox(props: {
   const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastTypingSent = useRef(0);
   const bottom = useRef<HTMLDivElement>(null);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
+  const [showKeys, setShowKeys] = useState(false);
+  const [pick, setPick] = useState(0);
+  const [slashOff, setSlashOff] = useState(false);
+  // Auto-translate: the agent's language comes from their browser; the choice is remembered on this device.
+  const [agentLang, setAgentLang] = useState("en");
+  const [autoTranslate, setAutoTranslate] = useState(false);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [translateError, setTranslateError] = useState<string | null>(null);
+  const [sendTranslated, setSendTranslated] = useState(true);
+
+  useEffect(() => {
+    // Browser-only preferences, read once after hydration.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setAgentLang(normalizeLang(navigator.language) ?? "en");
+    try {
+      setAutoTranslate(localStorage.getItem(AUTO_TRANSLATE) === "on");
+    } catch {}
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  const visitorLang = thread?.details.language ?? null;
+  const canTranslate = !!visitorLang && visitorLang !== agentLang;
+  const translating = canTranslate && autoTranslate;
+  const translateKey = translating ? `${thread?.summary.id}:${thread?.messages.length}:${agentLang}` : null;
+
+  useEffect(() => {
+    if (!translateKey || !thread) return;
+    let stale = false;
+    void translateAction(thread.summary.id, agentLang)
+      .then((r) => {
+        if (stale) return;
+        if ("error" in r) setTranslateError(r.error);
+        else {
+          setTranslateError(null);
+          setTranslations((prev) => ({ ...prev, ...r.translations }));
+        }
+      })
+      .catch(() => !stale && setTranslateError("Couldn't translate right now."));
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- translateKey captures what matters
+  }, [translateKey]);
+
+  function toggleTranslate() {
+    const next = !autoTranslate;
+    setAutoTranslate(next);
+    setTranslateError(null);
+    try {
+      localStorage.setItem(AUTO_TRANSLATE, next ? "on" : "off");
+    } catch {}
+  }
 
   const matches = (c: ConversationSummary) =>
     FILTERS.find((f) => f.key === filter)!.statuses.includes(c.status) && (!mine || c.assignedToId === me);
@@ -173,14 +234,18 @@ export function Inbox(props: {
   async function send() {
     const text = reply.trim();
     if (!text || !selected) return;
+    const translateTo = translating && sendTranslated ? visitorLang : null;
     await run(async () => {
-      await replyAction(selected, text);
+      const r = await replyAction(selected, text, { translateTo, agentLang });
+      if ("error" in r) return void toast(r.error);
       setReply("");
     });
   }
 
   function onType(v: string) {
     setReply(v);
+    setPick(0);
+    if (!v.startsWith("/")) setSlashOff(false);
     if (selected && v && Date.now() - lastTypingSent.current > 3000) {
       lastTypingSent.current = Date.now();
       void typingAction(selected).catch(() => {});
@@ -188,6 +253,40 @@ export function Inbox(props: {
   }
 
   const status = thread?.summary.status;
+  const query = slashOff ? null : slashQuery(reply);
+  const matchesSaved = query === null ? [] : matchSavedReplies(savedReplies, query);
+  const picked = Math.min(pick, matchesSaved.length - 1);
+
+  function insertSaved(r: SavedReply) {
+    setReply(fillSavedReply(r.content, { visitorName: thread?.summary.visitorName, agentName: myName }));
+    replyBox.current?.focus();
+  }
+
+  // Keyboard shortcuts (j/k/r/e/a/h/?), ignored while typing.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && showKeys) return setShowKeys(false);
+      const t = e.target as HTMLElement | null;
+      const inField = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      const action = shortcutFor({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, inField });
+      if (!action) return;
+      e.preventDefault();
+      const cid = thread?.summary.id;
+      const st = thread?.summary.status;
+      if (action === "help") setShowKeys((v) => !v);
+      else if (action === "next" || action === "prev") {
+        const i = stepIndex(list.findIndex((c) => c.id === selected), list.length, action === "next" ? 1 : -1);
+        if (i >= 0 && list[i]!.id !== selected) choose(list[i]!.id);
+      } else if (!cid || busy) return;
+      else if (action === "reply") replyBox.current?.focus();
+      else if (action === "resolve" && st !== "RESOLVED") void run(() => conversationAction(cid, "resolve"));
+      else if (action === "assign_me" && thread?.summary.assignedToId !== me) void run(() => assignAction(cid, me));
+      else if (action === "hand_back" && st !== "AI_HANDLING" && st !== "RESOLVED") void run(() => conversationAction(cid, "handback"));
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const empty = { needs_human: "Nobody is waiting. Nice.", ai: "No chats with the AI right now.", resolved: "Nothing resolved yet." }[filter];
 
   return (
@@ -203,7 +302,7 @@ export function Inbox(props: {
                 type="button"
                 aria-pressed={filter === f.key}
                 onClick={() => changeFilter(f.key, mine)}
-                className={`rounded-full border px-3 py-1 text-xs ${filter === f.key ? "border-ink bg-ink text-paper" : "border-line hover:border-stone"}`}
+                className={`min-h-9 rounded-full border px-3 py-1 text-xs ${filter === f.key ? "border-ink bg-ink text-paper" : "border-line hover:border-stone"}`}
               >
                 {f.label}
               </button>
@@ -212,7 +311,7 @@ export function Inbox(props: {
               type="button"
               aria-pressed={mine}
               onClick={() => changeFilter(filter, !mine)}
-              className={`rounded-full border px-3 py-1 text-xs ${mine ? "border-ember bg-ember/10 text-ember-dark" : "border-line hover:border-stone"}`}
+              className={`min-h-9 rounded-full border px-3 py-1 text-xs ${mine ? "border-ember bg-ember/10 text-ember-dark" : "border-line hover:border-stone"}`}
             >
               Mine
             </button>
@@ -259,7 +358,7 @@ export function Inbox(props: {
         ) : (
           <>
             <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-              <button type="button" onClick={() => choose(null)} className="text-sm text-stone md:hidden">
+              <button type="button" onClick={() => choose(null)} className="-ml-2 min-h-11 px-2 text-sm text-stone md:hidden">
                 Back
               </button>
               <h2 className="truncate text-lg">{visitorLabel(thread.summary)}</h2>
@@ -300,11 +399,34 @@ export function Inbox(props: {
                   Details
                 </Button>
               </div>
+              {canTranslate && (
+                <div className="flex w-full flex-wrap items-center gap-2 text-xs text-stone">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoTranslate}
+                    onClick={toggleTranslate}
+                    className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 ${autoTranslate ? "border-moss/50 bg-moss/5 text-moss" : "border-line hover:border-stone"}`}
+                  >
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${autoTranslate ? "bg-moss" : "bg-line"}`} />
+                    Auto-translate
+                  </button>
+                  <span>
+                    Visitor writes in {languageName(visitorLang)}
+                    {autoTranslate ? `; showing ${languageName(agentLang) ?? "your language"} below each message.` : "."}
+                  </span>
+                  {translating && translateError && (
+                    <span role="alert" className="text-ember-dark">
+                      {translateError}
+                    </span>
+                  )}
+                </div>
+              )}
             </header>
 
             <ol className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
               {thread.messages.map((m) => (
-                <MessageBubble key={m.id} m={m} />
+                <MessageBubble key={m.id} m={m} translation={translating ? translations[m.id] : undefined} />
               ))}
               {drafts.map((d) => (
                 <li key={d.id} className="max-w-[80%] rounded-lg border border-dashed border-line bg-card px-3 py-2 text-sm text-stone">
@@ -329,39 +451,124 @@ export function Inbox(props: {
                 </p>
               )}
               {status === "AI_HANDLING" && <p className="mb-2 text-xs text-stone">The AI is answering. Replying takes over the chat.</p>}
+              {translating && (
+                <label className="mb-2 flex min-h-9 items-center gap-2 text-xs text-stone">
+                  <input type="checkbox" checked={sendTranslated} onChange={(e) => setSendTranslated(e.target.checked)} className="h-4 w-4 accent-ember" />
+                  Translate my reply into {languageName(visitorLang)} before sending (uses AI, like answers do)
+                </label>
+              )}
+              {query !== null && (
+                <div className="mb-2 rounded-md border border-line bg-card text-sm shadow-sm">
+                  {matchesSaved.length ? (
+                    <ul role="listbox" id="saved-replies" aria-label="Saved replies">
+                      {matchesSaved.map((r, i) => (
+                        <li key={r.id} role="option" aria-selected={i === picked}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => insertSaved(r)}
+                            className={`block w-full px-3 py-2 text-left ${i === picked ? "bg-line/60" : "hover:bg-line/30"}`}
+                          >
+                            <span className="font-medium">{r.title}</span>
+                            <span className="block truncate text-xs text-stone">{r.content}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-3 py-2 text-xs text-stone">
+                      {savedReplies.length ? "No saved reply matches." : "No saved replies yet."}{" "}
+                      <a href="/settings#saved-replies" className="underline underline-offset-2">
+                        Manage saved replies
+                      </a>
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex items-end gap-2">
                 <label htmlFor="reply" className="sr-only">
                   Reply
                 </label>
                 <textarea
                   id="reply"
+                  ref={replyBox}
                   rows={2}
                   value={reply}
+                  aria-controls={matchesSaved.length ? "saved-replies" : undefined}
                   onChange={(e) => onType(e.target.value)}
                   onKeyDown={(e) => {
+                    if (matchesSaved.length) {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setPick((picked + (e.key === "ArrowDown" ? 1 : matchesSaved.length - 1)) % matchesSaved.length);
+                        return;
+                      }
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        e.preventDefault();
+                        insertSaved(matchesSaved[picked]!);
+                        return;
+                      }
+                    }
+                    if (e.key === "Escape") {
+                      if (query !== null) setSlashOff(true);
+                      else e.currentTarget.blur();
+                      return;
+                    }
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       void send();
                     }
                   }}
-                  placeholder="Write a reply…"
+                  placeholder="Write a reply… (type / for saved replies)"
                   className="min-h-11 flex-1 resize-none rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-ember focus:outline-none"
                 />
                 <Button type="submit" disabled={busy || !reply.trim()}>
                   Send
                 </Button>
               </div>
+              <p className="mt-1.5 hidden text-[11px] text-stone md:block">
+                Press <kbd>?</kbd> for keyboard shortcuts
+              </p>
             </form>
           </>
         )}
       </section>
+
+      {showKeys && (
+        <div role="dialog" aria-modal="true" aria-labelledby="keys-title" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4" onClick={() => setShowKeys(false)}>
+          <div className="w-full max-w-xs rounded-xl border border-line bg-paper p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <h2 id="keys-title" className="mb-3 text-lg">
+              Keyboard shortcuts
+            </h2>
+            <dl className="space-y-1.5 text-sm">
+              {SHORTCUTS.map((s) => (
+                <div key={s.key} className="flex items-center justify-between gap-4">
+                  <dt>{s.label}</dt>
+                  <dd>
+                    <kbd className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-xs">{s.key}</kbd>
+                  </dd>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-4">
+                <dt>Saved replies (in the reply box)</dt>
+                <dd>
+                  <kbd className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-xs">/</kbd>
+                </dd>
+              </div>
+            </dl>
+            <button type="button" onClick={() => setShowKeys(false)} className="mt-4 text-sm underline underline-offset-2">
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Visitor details */}
       {thread && (
         <aside aria-label="Visitor details" className={`${showDetails ? "block" : "hidden"} w-full overflow-y-auto border-l border-line p-4 lg:block lg:w-72 lg:shrink-0`}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg">Visitor</h2>
-            <button type="button" onClick={() => setShowDetails(false)} className="text-sm text-stone lg:hidden">
+            <button type="button" onClick={() => setShowDetails(false)} className="min-h-11 px-2 text-sm text-stone lg:hidden">
               Close
             </button>
           </div>
@@ -372,6 +579,7 @@ export function Inbox(props: {
             <Detail label="Referrer" value={thread.details.referrer} link />
             <Detail label="Browser" value={thread.details.browser} />
             <Detail label="Country" value={thread.details.country} />
+            <Detail label="Language" value={languageName(thread.details.language)} />
             <Detail label="First seen" value={new Date(thread.details.firstSeenAt).toLocaleString()} />
             <Detail label="This chat started" value={new Date(thread.details.startedAt).toLocaleString()} />
             {thread.summary.escalationReason && <Detail label="Escalated because" value={thread.summary.escalationReason.replaceAll("_", " ")} />}
@@ -406,7 +614,7 @@ function Detail({ label, value, link }: { label: string; value: string | null; l
   );
 }
 
-function MessageBubble({ m }: { m: PublicMessage }) {
+function MessageBubble({ m, translation }: { m: PublicMessage; translation?: string }) {
   if (m.sender === "SYSTEM") return <li className="text-center text-xs text-stone">{m.content}</li>;
   const team = m.sender !== "VISITOR";
   return (
@@ -419,6 +627,12 @@ function MessageBubble({ m }: { m: PublicMessage }) {
           </time>
         </span>
         <span className="whitespace-pre-wrap">{m.content}</span>
+        {translation && translation !== m.content && (
+          <span className="mt-1.5 block border-t border-current/15 pt-1.5 text-[13px] opacity-80">
+            <span className="mb-0.5 block text-[10px] uppercase tracking-wide opacity-70">{m.sender === "AGENT" ? "You wrote" : "Translated"}</span>
+            <span className="whitespace-pre-wrap">{translation}</span>
+          </span>
+        )}
         {m.citations.length > 0 && (
           <span className="mt-1 block text-[11px] opacity-80">
             {m.citations.map((c) => (
