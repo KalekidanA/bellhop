@@ -26,7 +26,13 @@ jobs:
       - run: npm ci
       - run: npx prisma migrate deploy
       - name: Schema drift check (hand-written migrations vs schema.prisma)
-        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script --exit-code
+        # Only the raw-SQL pieces Prisma can't model (HNSW vector index, generated tsvector column) may differ.
+        run: |
+          out="$(npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script)"
+          echo "$out"
+          if echo "$out" | grep -vE '^\s*$|^--|empty migration|^DROP INDEX "KnowledgeChunk_embedding_idx";$|^ALTER TABLE "KnowledgeChunk" ALTER COLUMN "tsv" DROP DEFAULT;$'; then
+            echo "::error::Migrations and schema.prisma differ"; exit 1
+          fi
       - name: Widget size check (< 25KB gzipped)
         run: npm run widget
       - run: npm run typecheck
