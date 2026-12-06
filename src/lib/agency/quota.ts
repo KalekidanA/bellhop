@@ -22,7 +22,7 @@ export const PLATFORM_LIMITS = {
   maxPrice: { prompt: 0.6, completion: 2.4 },
 } as const;
 
-/** The plan's own credits and texts per billing period (Agency 5,000 / 300; Business 2,000 / 100). */
+/** The plan's own credits and texts per billing period (Agency 5,500 / 300; Business 2,000 / 100). */
 export const includedQuota = (limits: PlanLimits): { ai: number; sms: number } => ({ ai: limits.includedAiCredits, sms: limits.smsPerMonth });
 
 /** Credits available this period: the plan's plus 3,000 per top-up. */

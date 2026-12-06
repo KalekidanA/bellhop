@@ -43,7 +43,7 @@ const AGENCY: PlanLimits = {
   clientWorkspaces: 15,
   whiteLabel: true,
   customHostnames: 5,
-  includedAiCredits: 5_000,
+  includedAiCredits: 5_500,
   smsPerMonth: 300,
   sendingDomainsPerClient: 1,
   emailInboxesPerClient: 1,

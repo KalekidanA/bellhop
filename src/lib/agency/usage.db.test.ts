@@ -65,38 +65,38 @@ describe.skipIf(!hasDb)("hard caps (database)", () => {
     expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(6);
   });
 
-  it("AI stops at exactly 5,000 credits", async () => {
-    await setQuota({ aiCredits: 4_999, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
+  it("AI stops at exactly 5,500 credits", async () => {
+    await setQuota({ aiCredits: 5_499, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
     const c = await newConversation();
-    expect((await reserve(c, 4_000)).ok).toBe(true); // 1 credit → 5,000
-    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_000);
+    expect((await reserve(c, 4_000)).ok).toBe(true); // 1 credit → 5,500
+    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_500);
     expect((await reserve(c, 1)).ok).toBe(false); // would pass $0.004 in this conversation
     const d = await newConversation();
     expect((await reserve(d, 1)).ok).toBe(false);
-    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_000);
+    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_500);
     // The refused conversation was not marked as counted.
     expect((await db.conversation.findUniqueOrThrow({ where: { id: d } })).platformAiPeriod).toBeNull();
   });
 
   it("a reservation that would need more credits than are left is refused; settling low frees them", async () => {
-    await setQuota({ aiCredits: 4_998, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
+    await setQuota({ aiCredits: 5_498, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
     const c = await newConversation();
     expect((await reserve(c, 10_838)).ok).toBe(false); // needs 3, 2 left
     const r = await reserve(c, 8_000); // 2 credits
     expect(r.ok).toBe(true);
-    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_000);
+    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_500);
     if (r.ok) await settleAi({ agencyId, period: PERIOD, ledgerId: r.ledgerId, conversationId: c, reservedMicros: 8_000, actualMicros: 300 });
-    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(4_999);
+    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(5_499);
     expect(await credits(c)).toBe(1);
   });
 
-  it("never exceeds the cap under concurrent load, so cost never exceeds $20", async () => {
-    await setQuota({ aiCredits: 4_970, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
+  it("never exceeds the cap under concurrent load, so cost never exceeds $22", async () => {
+    await setQuota({ aiCredits: 5_470, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
     const ids = await Promise.all(Array.from({ length: 40 }, () => newConversation()));
     const results = await Promise.all(ids.map((id) => reserve(id, 10_838))); // 3 credits each
     const row = await quotaRow(agencyId, PERIOD);
     expect(results.filter((r) => r.ok).length).toBe(10);
-    expect(row.aiCredits).toBe(5_000);
+    expect(row.aiCredits).toBe(5_500);
     // Same conversation, concurrent replies: credits follow its cumulative cost exactly.
     await setQuota({ aiCredits: 0 });
     const c = await newConversation();
@@ -106,19 +106,19 @@ describe.skipIf(!hasDb)("hard caps (database)", () => {
   });
 
   it("a top-up adds 3,000 credits once per payment", async () => {
-    await setQuota({ aiCredits: 5_000, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
+    await setQuota({ aiCredits: 5_500, aiConversations: 0, aiCostMicros: 0, aiTopups: 0 });
     const c = await newConversation();
     expect((await reserve(c, 1)).ok).toBe(false);
     expect(await applyTopup({ agencyId, period: PERIOD, kind: "AI_TOPUP", refId: `cs_test_${agencyId}` })).toBe(true);
     expect(await applyTopup({ agencyId, period: PERIOD, kind: "AI_TOPUP", refId: `cs_test_${agencyId}` })).toBe(false);
     const row = await quotaRow(agencyId, PERIOD);
     expect(row.aiTopups).toBe(1);
-    expect(aiCap(row.aiTopups, AGENCY.ai)).toBe(8_000);
+    expect(aiCap(row.aiTopups, AGENCY.ai)).toBe(8_500);
     expect((await reserve(c, 1)).ok).toBe(true);
-    await setQuota({ aiCredits: 7_999 });
+    await setQuota({ aiCredits: 8_499 });
     expect((await reserve(await newConversation(), 1)).ok).toBe(true);
     expect((await reserve(await newConversation(), 1)).ok).toBe(false);
-    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(8_000);
+    expect((await quotaRow(agencyId, PERIOD)).aiCredits).toBe(8_500);
   });
 
   it("SMS stops at 300 and a retried send is not counted twice", async () => {

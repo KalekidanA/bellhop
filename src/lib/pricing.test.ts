@@ -12,7 +12,7 @@ describe("plain-language plan cards", () => {
   });
   it("shows the included AI as AI credits", () => {
     expect(PLAN_CARDS.BUSINESS.bullets.join(" ")).toContain("2,000 AI credits/month");
-    expect(PLAN_CARDS.AGENCY.bullets.join(" ")).toContain("5,000 AI credits/month");
+    expect(PLAN_CARDS.AGENCY.bullets.join(" ")).toContain("5,500 AI credits/month");
   });
   it("explains every term in one sentence", () => {
     const terms = PLAN_TERMS.map((t) => t.term.toLowerCase());

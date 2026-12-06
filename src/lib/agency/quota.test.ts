@@ -25,17 +25,17 @@ const AGENCY = includedQuota(getPlanLimits({ plan: "AGENCY" }));
 const BUSINESS = includedQuota(getPlanLimits({ plan: "BUSINESS" }));
 
 describe("caps", () => {
-  it("Agency: 5,000 AI credits; each $25 top-up adds 3,000 credits (max $12 of cost)", () => {
-    expect(AGENCY.ai).toBe(5_000);
-    expect(aiCap(0, AGENCY.ai)).toBe(5_000);
-    expect(aiCap(1, AGENCY.ai)).toBe(8_000);
+  it("Agency: 5,500 AI credits; each $25 top-up adds 3,000 credits (max $12 of cost)", () => {
+    expect(AGENCY.ai).toBe(5_500);
+    expect(aiCap(0, AGENCY.ai)).toBe(5_500);
+    expect(aiCap(1, AGENCY.ai)).toBe(8_500);
     expect(AI_BLOCK).toBe(3_000);
     expect(AI_BLOCK * CREDIT_MICROS).toBe(12_000_000);
   });
-  it("1 credit = $0.004, so the hard cost caps stay $8 / $20", () => {
+  it("1 credit = $0.004, so the hard cost caps are $8 / $22", () => {
     expect(CREDIT_MICROS).toBe(4_000);
     expect(BUSINESS.ai * CREDIT_MICROS).toBe(8_000_000);
-    expect(AGENCY.ai * CREDIT_MICROS).toBe(20_000_000);
+    expect(AGENCY.ai * CREDIT_MICROS).toBe(22_000_000);
   });
   it("SMS is 300 per month plus 300 per top-up", () => {
     expect(smsCap(0)).toBe(300);
@@ -153,9 +153,9 @@ describe("billingPeriod", () => {
 describe("usageAlertLevel", () => {
   it("80% and 100% of the credits", () => {
     const cap = aiCap(0, AGENCY.ai);
-    expect(usageAlertLevel(3_999, cap)).toBe(0);
-    expect(usageAlertLevel(4_000, cap)).toBe(80);
-    expect(usageAlertLevel(5_000, cap)).toBe(100);
+    expect(usageAlertLevel(4_399, cap)).toBe(0);
+    expect(usageAlertLevel(4_400, cap)).toBe(80);
+    expect(usageAlertLevel(5_500, cap)).toBe(100);
   });
 });
 

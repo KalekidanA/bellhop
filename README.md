@@ -61,7 +61,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
 | `STRIPE_PRICE_AGENCY` | Agency | Price id of the $249/mo Agency price. Agency checkout appears when set. |
 | `STRIPE_PRICE_AGENCY_EXTRA_CLIENT` | Agency | $9/mo recurring price used as a quantity add-on (one per extra client). |
-| `STRIPE_PRICE_AI_TOPUP` | Business, Agency | $25 one-time price, Stripe product **"Ostel AI credits (+3,000)"**: +3,000 AI credits for the current period (on top of the plan's 2,000 Business / 5,000 Agency credits). 1 credit = $0.004 of real AI cost, so a top-up costs us at most $12 and the plans at most $8 / $20. |
+| `STRIPE_PRICE_AI_TOPUP` | Business, Agency | $25 one-time price, Stripe product **"Ostel AI credits (+3,000)"**: +3,000 AI credits for the current period (on top of the plan's 2,000 Business / 5,500 Agency credits). 1 credit = $0.004 of real AI cost, so a top-up costs us at most $12 and the plans at most $8 / $22. |
 | `STRIPE_PRICE_SMS_TOPUP` | Agency | $10 one-time price: +300 texts for the current period. |
 | `PLATFORM_OPENROUTER_KEY` | Agency | Ostel's own OpenRouter key for included AI (`openai/gpt-4o-mini`). Without it, Agency clients use their own keys. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Agency | SMS escalation alerts and phone verification. `TWILIO_FROM` is your E.164 number. |

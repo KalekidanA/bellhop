@@ -191,3 +191,6 @@
 - **Translation** uses the same AI source as answers: included Ostel AI first (reserved/settled in AI credits against the same hard cap, on that conversation) else the workspace's own key; credits used up + no own key → a plain "translation is paused" message, never a silent untranslated send. Batches of ≤ 3,000 characters in one call with `<t id>` tags; each message is translated once per target language and cached in `Message.translations`. Texts already in the agent's language and system notes are skipped. A translated agent reply stores the visitor-facing text as `content` and the agent's original under `translations[agentLang]`. The agent's language is their browser's (no setting); the Auto-translate toggle is remembered per device.
 - **Widget strings:** 15 strings × 11 languages as `|`-joined lines (`widget/i18n.ts`); Arabic sets `dir="rtl"` on the panel. Widget 7.8 KB gzipped.
 
+
+## Agency 5,500 credits (done ahead of Phase 19, Dec 6)
+- Agency `includedAiCredits` 5,000 → 5,500 (max real cost $22). All customer copy reads from `getPlanLimits` except the landing FAQ line, updated by hand. Top-up stays +3,000 for $25. Cap tests now stop at exactly 5,500 / 8,500 after one top-up.

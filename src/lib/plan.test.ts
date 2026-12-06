@@ -72,7 +72,7 @@ describe("Agency gating", () => {
     expect(canAddHostname(pro, 0)).toBe(false);
   });
   it("included AI and SMS caps", () => {
-    expect(agency).toMatchObject({ includedAiCredits: 5_000, smsPerMonth: 300 });
+    expect(agency).toMatchObject({ includedAiCredits: 5_500, smsPerMonth: 300 });
     expect(pro.includedAiCredits).toBe(0);
   });
 });

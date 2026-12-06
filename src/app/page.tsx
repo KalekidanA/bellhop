@@ -58,7 +58,7 @@ const faq = [
   },
   {
     q: "What are AI credits?",
-    a: `Business and Agency come with AI included, so you don't need an AI key. Business: ${creditsNote(2_000)} Agency: ${creditsNote(5_000)} Shared by all your clients. 1 credit is about 1 typical chat; very long or complex chats use 2–3. If they run out, nothing breaks: visitors are connected with your team, and you can add a top-up (${AI_TOPUP_LABEL}), connect your own AI key, or wait for your billing date. We never charge more than you bought.`,
+    a: `Business and Agency come with AI included, so you don't need an AI key. Business: ${creditsNote(2_000)} Agency: ${creditsNote(5_500)} Shared by all your clients. 1 credit is about 1 typical chat; very long or complex chats use 2–3. If they run out, nothing breaks: visitors are connected with your team, and you can add a top-up (${AI_TOPUP_LABEL}), connect your own AI key, or wait for your billing date. We never charge more than you bought.`,
   },
   {
     q: "What are the Business plan's limits?",
@@ -66,7 +66,7 @@ const faq = [
   },
   {
     q: "What are the Agency plan's limits?",
-    a: `Agency is $249/mo for 15 client workspaces. AI is included: 5,000 AI credits a month, about 5,000 chats, shared by your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add a top-up (${AI_TOPUP_LABEL}). Text alerts: 300 a month (+300 for $10).`,
+    a: `Agency is $249/mo for 15 client workspaces. AI is included: 5,500 AI credits a month, about 5,500 chats, shared by your clients. After that, clients with their own AI key switch to it automatically and the rest go to your team until your billing date, or you add a top-up (${AI_TOPUP_LABEL}). Text alerts: 300 a month (+300 for $10).`,
   },
   {
     q: "What is founding-member pricing?",
