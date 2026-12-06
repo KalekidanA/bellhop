@@ -4,6 +4,7 @@ import { getPlanLimits } from "@/lib/plan";
 import type { Widget, Workspace } from "@/generated/prisma/client";
 import { widgetBranding } from "@/lib/agency/brand";
 import { loadBrand } from "@/lib/agency/branding";
+import { AVAILABILITY_TTL_MS, availabilityCache, type Availability } from "@/lib/widget-config-cache";
 
 export const BADGE_URL = "https://ostel.thalorlabs.app/";
 
@@ -28,12 +29,24 @@ export const badgeShown = (widget: Pick<Widget, "showBadge">, workspace: Pick<Wo
 
 export const badgeUrl = (referralCode: string) => `${BADGE_URL}?ref=${encodeURIComponent(referralCode)}`;
 
-export async function widgetConfig(widget: Widget & { workspace: Workspace }): Promise<PublicWidgetConfig> {
-  const [online, cred, brand] = await Promise.all([
-    teamOnline(widget.workspaceId),
-    db.aiCredential.findUnique({ where: { workspaceId: widget.workspaceId }, select: { lastError: true } }),
-    loadBrand(widget.workspaceId),
+/** Live (≤5s old) team presence + AI availability; never part of the 60s appearance cache. */
+export async function widgetAvailability(workspaceId: string, whiteLabel: boolean, now = Date.now()): Promise<Availability> {
+  const key = `${workspaceId}|${whiteLabel}`;
+  const hit = availabilityCache.get(key);
+  if (hit && now - hit.at < AVAILABILITY_TTL_MS) return hit.v;
+  const [online, cred] = await Promise.all([
+    teamOnline(workspaceId),
+    db.aiCredential.findUnique({ where: { workspaceId }, select: { lastError: true } }),
   ]);
+  const v = { teamOnline: online, aiAvailable: (!!cred && !cred.lastError) || (whiteLabel && !!process.env.PLATFORM_OPENROUTER_KEY) };
+  if (availabilityCache.size > 20_000) availabilityCache.clear();
+  availabilityCache.set(key, { at: now, v });
+  return v;
+}
+
+export async function widgetConfig(widget: Widget & { workspace: Workspace }): Promise<PublicWidgetConfig> {
+  const brand = await loadBrand(widget.workspaceId);
+  const { teamOnline: online, aiAvailable } = await widgetAvailability(widget.workspaceId, brand.whiteLabel);
   const branded = widgetBranding(widget, brand, badgeShown(widget, widget.workspace));
   return {
     botName: branded.botName,
@@ -45,6 +58,6 @@ export async function widgetConfig(widget: Widget & { workspace: Workspace }): P
     offlineEmailCapture: widget.offlineEmailCapture,
     teamOnline: online,
     quickQuestions: widget.quickQuestions.slice(0, 4),
-    aiAvailable: (!!cred && !cred.lastError) || (brand.whiteLabel && !!process.env.PLATFORM_OPENROUTER_KEY),
+    aiAvailable,
   };
 }

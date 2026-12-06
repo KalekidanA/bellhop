@@ -148,6 +148,7 @@ async function main() {
   await agent.close();
   await db.membership.updateMany({ where: { workspaceId: ws.id }, data: { lastSeenAt: null } });
   await db.aiCredential.deleteMany({ where: { workspaceId: ws.id } });
+  await new Promise((r) => setTimeout(r, 6_000)); // widget availability is cached ≤5s
   const octx = await browser.newContext();
   const off = await octx.newPage();
   await off.goto(SITE);

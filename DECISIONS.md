@@ -214,3 +214,6 @@
 - **Recovery:** backup code on the code screen, or "Lost your phone and backup codes?" → email to `SUPPORT_EMAIL` (reply-to the account email) plus a notice to the user; support confirms by email, then runs `scripts/reset-two-step.ts`. No automatic email-only reset (that would make the email the real second factor).
 - **Rate limit:** 10 code attempts per user then 1 per 30 s (plus per IP), shared by login, step-up and setup screens.
 - Signing in with a backup code lands on `/security?backup=used` showing how many are left.
+
+## Launch pass: live widget availability (Dec 6)
+- Phase 18's 60s config cache also froze `teamOnline` / `aiAvailable`, so offline email capture could be up to a minute late. Appearance stays cached 60s; availability is now computed per request with its own ≤5s per-workspace cache (`widgetAvailability`), cleared when an AI key is saved, removed, fails or recovers. Browser `max-age` 60 → 5.

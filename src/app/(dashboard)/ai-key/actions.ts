@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { clearWidgetAvailability } from "@/lib/widget-config-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole, STEP_UP_ERROR, stepUpError } from "@/lib/auth";
@@ -127,6 +128,7 @@ export async function disconnectAi() {
   const { workspace } = await requireRole("ADMIN");
   if (await stepUpError()) throw new Error(STEP_UP_ERROR);
   await db.aiCredential.deleteMany({ where: { workspaceId: workspace.id } });
+  clearWidgetAvailability(workspace.id);
   revalidatePath("/ai-key");
 }
 
