@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { getCurrentWorkspace } from "@/lib/auth";
+import { getCurrentWorkspace, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { foundingConfigured, foundingOffer, planConfigured, stripeConfigured } from "@/lib/billing/stripe";
 import { db } from "@/lib/db";
 import { clientLimit, getPlanLimits, isPaid, PAID_PLANS, PLAN_LABEL } from "@/lib/plan";
@@ -38,6 +39,13 @@ const cap = (n: number) => (n === Infinity ? "Unlimited" : String(n));
 export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace, membership } = await getCurrentWorkspace();
   const sp = await searchParams;
+  if (membership.role === "OWNER" && !workspace.agencyId && (await stepUpNeeded()))
+    return (
+      <>
+        <PageHeader title="Billing" />
+        <StepUpCard next={`/billing?${new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string"))}`} what="your billing" />
+      </>
+    );
   const { checkout, topup } = sp;
   const answers = parseFitAnswers(sp);
   const fit = answers ? recommendPlan(answers) : null;

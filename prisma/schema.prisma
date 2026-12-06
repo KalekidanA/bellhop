@@ -102,6 +102,27 @@ model User {
   phoneCodeExpiresAt DateTime?
   phoneCodeAttempts  Int       @default(0)
   pushSubscriptions  PushSubscription[]
+  /// Two-step login (TOTP). Secrets sealed with ENCRYPTION_KEY (`sealString`, aad `totp:<userId>`).
+  totpSecret         String?
+  totpPendingSecret  String?
+  totpEnabledAt      DateTime?
+  /// Last accepted 30-second step, so a code can't be replayed.
+  totpLastStep       Int?
+  /// Owners of paid workspaces must turn it on by this date (set when first required).
+  twoFactorDueAt     DateTime?
+  backupCodes        BackupCode[]
+}
+
+/// One-time two-step backup code (hashed).
+model BackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// Web Push (PWA) subscription for one browser/device of a user.
@@ -124,6 +145,10 @@ model Session {
   tokenHash         String   @unique
   userId            String
   activeWorkspaceId String?
+  /// Password/magic link passed, authenticator code still needed.
+  twoFactorPending  Boolean  @default(false)
+  /// Last time the user re-entered a code (step-up for keys, billing, API keys).
+  stepUpAt          DateTime?
   expiresAt         DateTime
   createdAt         DateTime @default(now())
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)

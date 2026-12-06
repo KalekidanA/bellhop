@@ -30,7 +30,7 @@ function Mark({ brand, small }: { brand: Awaited<ReturnType<typeof loadBrand>>; 
 }
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { workspace, user } = await getCurrentWorkspace();
+  const { workspace, user, twoFactor } = await getCurrentWorkspace();
   const [brand, unanswered] = await Promise.all([loadBrand(workspace.id), unansweredCount(workspace.id)]);
   const badges = { "/unanswered": unanswered };
   // Agency: the agency sees "Agency"; its clients and Business workspaces see a neutral "Brand & channels".
@@ -65,6 +65,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <MobileNav extra={extra} badges={badges} />
       </header>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10">
+        {twoFactor.state === "grace" && twoFactor.dueAt && (
+          <p role="status" data-testid="two-step-banner" className="mb-6 rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-sm">
+            You own a paid workspace, so two-step login is required from{" "}
+            {twoFactor.dueAt.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}.{" "}
+            <Link href="/security" className="font-medium underline underline-offset-2">
+              Set it up now (2 min)
+            </Link>
+          </p>
+        )}
         <RealtimeProvider>{children}</RealtimeProvider>
       </main>
       <Toaster />

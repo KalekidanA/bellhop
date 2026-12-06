@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { canManage, getCurrentWorkspace } from "@/lib/auth";
+import { canManage, getCurrentWorkspace, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { db } from "@/lib/db";
 import { deleteEndpoint, retryDelivery, revokeApiKey } from "./actions";
 import { EndpointControls, NewEndpointForm, NewKeyForm } from "./forms";
@@ -21,6 +22,13 @@ export default async function DevelopersPage() {
       <>
         <PageHeader title="Developers" />
         <p className="max-w-xl text-sm text-stone">Only owners and admins can manage API keys and webhooks. The API is documented at <Link href="/docs/api" className="underline">/docs/api</Link>.</p>
+      </>
+    );
+  if (await stepUpNeeded())
+    return (
+      <>
+        <PageHeader title="Developers" />
+        <StepUpCard next="/developers" what="your API keys" />
       </>
     );
   const [keys, endpoints, deliveries] = await Promise.all([

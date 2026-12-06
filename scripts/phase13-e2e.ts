@@ -100,7 +100,7 @@ async function main() {
     await page.goto(`${base}/billing`);
     const usage = page.getByTestId("usage");
     if (await usage.count()) {
-      check(await usage.getByText("AI credits", { exact: true }).isVisible(), "billing: one AI credits bar");
+      check(await seen(usage.getByText("AI credits", { exact: true })), "billing: one AI credits bar");
       check((await usage.innerText()).includes("0 of 2,000 AI credits used"), "billing: 0 of 2,000 AI credits used");
       check((await page.getByTestId("chats-left").innerText()).includes("2,000 chats left"), "billing: ≈ 2,000 chats left");
     } else check(false, "billing: usage section");

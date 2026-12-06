@@ -2,7 +2,7 @@
 
 import { redactError } from "@/lib/ai/keys";
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { requireRole, stepUpError } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import {
   createCheckoutSession,
@@ -34,6 +34,8 @@ const parsePlan = (v: FormDataEntryValue | null | undefined): PaidPlan => (v ===
 /** New subscription → Checkout (founding price while places last); existing one → switch plan in place. */
 export async function startCheckout(_?: FormState, form?: FormData): Promise<FormState> {
   const { workspace, user } = await requireRole("OWNER");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const plan = parsePlan(form?.get("plan"));
   if (workspace.agencyId) return { error: "This client is billed through its agency." };
   if (!planConfigured(plan)) return { error: "Billing isn't set up on this server yet." };
@@ -71,6 +73,8 @@ export async function startCheckout(_?: FormState, form?: FormData): Promise<For
 
 export async function openPortal(): Promise<FormState> {
   const { workspace } = await requireRole("OWNER");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   if (!workspace.stripeCustomerId) return { error: "There's no billing account yet. Upgrade first." };
   let url: string;
   try {
@@ -83,6 +87,8 @@ export async function openPortal(): Promise<FormState> {
 
 export async function buyTopup(_: FormState, form: FormData): Promise<FormState> {
   const { workspace, user } = await requireRole("OWNER");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const kind = form.get("kind") === "sms" ? "sms" : "ai";
   const agency = await agencyContextFor(workspace.id);
   if (!agency || agency.isClient) return { error: "Top-ups are part of the Business and Agency plans (bought from the agency workspace)." };

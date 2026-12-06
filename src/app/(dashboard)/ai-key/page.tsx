@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { canManage, getCurrentWorkspace } from "@/lib/auth";
+import { canManage, getCurrentWorkspace, stepUpNeeded } from "@/lib/auth";
+import { StepUpCard } from "@/components/step-up";
 import { db } from "@/lib/db";
 import { CHAT_MODELS, PROVIDER_LABEL } from "@/lib/ai/models";
 import { disconnectAi } from "./actions";
@@ -78,6 +79,13 @@ export default async function AIKeyPage({ searchParams }: { searchParams: Promis
   const justConnected = openrouter === "connected" || !!connected;
   const included = (await agencyContextFor(workspace.id))?.active ?? false;
   const manager = canManage(membership.role);
+  if (manager && (await stepUpNeeded()))
+    return (
+      <>
+        <PageHeader title="AI Key" />
+        <StepUpCard next="/ai-key" what="your AI key" />
+      </>
+    );
   const cred = await db.aiCredential.findUnique({
     where: { workspaceId: workspace.id },
     select: {

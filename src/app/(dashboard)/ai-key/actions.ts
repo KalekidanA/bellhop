@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, STEP_UP_ERROR, stepUpError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { codeChallengeS256, createCodeVerifier } from "@/lib/pkce";
@@ -28,6 +28,8 @@ function parseCap(form: FormData): number | null | "invalid" {
 
 export async function connectOpenRouter(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const cap = parseCap(form);
   if (cap === "invalid") return { error: "Enter a monthly cap between $1 and $10,000." };
 
@@ -56,6 +58,8 @@ const apiKeySchema = z
 
 export async function saveManualKey(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const parsed = apiKeySchema.safeParse(form.get("apiKey"));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const apiKey = parsed.data;
@@ -73,6 +77,8 @@ export async function saveManualKey(_: FormState, form: FormData): Promise<FormS
 
 export async function updateAiSettings(_: FormState, form: FormData): Promise<FormState> {
   const { workspace } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const cred = await db.aiCredential.findUnique({ where: { workspaceId: workspace.id } });
   if (!cred) return { error: "Connect an AI key first." };
 
@@ -119,6 +125,7 @@ export async function testAiConnection(): Promise<FormState> {
 
 export async function disconnectAi() {
   const { workspace } = await requireRole("ADMIN");
+  if (await stepUpError()) throw new Error(STEP_UP_ERROR);
   await db.aiCredential.deleteMany({ where: { workspaceId: workspace.id } });
   revalidatePath("/ai-key");
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { canManage, getCurrentWorkspace } from "@/lib/auth";
 import { setWeeklySummary, switchWorkspace } from "./actions";
@@ -66,6 +67,17 @@ export default async function SettingsPage() {
           <h2 className="mb-4 text-lg">Profile</h2>
           <p className="mb-3 text-sm text-stone">{user.email}</p>
           <ProfileForm name={user.name ?? ""} />
+        </section>
+        <section id="two-step" className="scroll-mt-6 rounded-xl border border-line bg-card p-5">
+          <h2 className="mb-1 text-lg">Two-step login</h2>
+          <p className="mb-3 text-sm text-stone">
+            {user.totpEnabledAt
+              ? "On. You sign in with your password and a code from your authenticator app."
+              : "Off. Add a code from your phone to sign-ins so a leaked password isn't enough."}
+          </p>
+          <Link href="/security" className="text-sm font-medium text-ember underline-offset-2 hover:underline">
+            {user.totpEnabledAt ? "Manage two-step login" : "Set up two-step login"}
+          </Link>
         </section>
         {memberships.length > 1 && (
           <section className="rounded-xl border border-line bg-card p-5">

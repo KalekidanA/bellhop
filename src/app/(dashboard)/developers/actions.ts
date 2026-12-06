@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, stepUpError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { sealString } from "@/lib/crypto";
 import { generateApiKey } from "@/lib/api/keys";
@@ -19,6 +19,8 @@ const done = () => revalidatePath("/developers");
 
 export async function createApiKey(_: DevFormState, form: FormData): Promise<DevFormState> {
   const { workspace, user } = await requireRole("ADMIN");
+  const stepErr = await stepUpError();
+  if (stepErr) return { error: stepErr };
   const name = z.string().trim().min(1, "Give the key a name, like “Zapier”.").max(60).safeParse(form.get("name"));
   if (!name.success) return { error: name.error.issues[0]?.message };
   const scope = form.get("scope") === "WRITE" ? "WRITE" : "READ";
