@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { db } from "@/lib/db";
+import { log as structured } from "@/lib/log";
 import { messageSelect, toPublicMessage } from "@/lib/messages";
 import { CHANNEL, decodeEnvelope, encodeEnvelope, routeEnvelope, type Envelope } from "./envelope";
 import type { ConversationEvent, ConversationSummary, InboxEvent } from "./events";
@@ -9,39 +10,57 @@ export type { ConversationEvent, ConversationSummary, InboxEvent, PublicMessage 
 type Listener<T> = (event: T) => void;
 
 // Fan-out via Postgres LISTEN/NOTIFY: every server publishes to one channel and every server
-// listens, so SSE clients on any replica see every event. One connection listens, one publishes
-// (a single publisher keeps events from this process in order).
+// listens, so SSE clients on any replica see every event. Each process holds exactly ONE dedicated
+// direct connection (DIRECT_DATABASE_URL: LISTEN doesn't survive a transaction-mode pooler) and
+// fans events out in memory to all its SSE streams. Publishing is a plain pg_notify through the
+// pooled client; the outbox awaits each one, so events from this process stay in order.
 type State = {
   listener: Client | null;
   listening: Promise<Client> | null;
-  publisher: Promise<Client> | null;
   conversations: Map<string, Set<Listener<ConversationEvent>>>;
   workspaces: Map<string, Set<Listener<InboxEvent>>>;
   resets: Set<() => void>;
   workspaceOf: Map<string, string>;
   outbox: Promise<unknown>;
   inbox: Promise<unknown>;
+  beats: Set<() => void>;
+  beatTimer: ReturnType<typeof setInterval> | null;
 };
 
 const g = globalThis as unknown as { ostelRealtime?: State };
 const state = (g.ostelRealtime ??= {
   listener: null,
   listening: null,
-  publisher: null,
   conversations: new Map(),
   workspaces: new Map(),
   resets: new Set(),
   workspaceOf: new Map(),
   outbox: Promise.resolve(),
   inbox: Promise.resolve(),
+  beats: new Set(),
+  beatTimer: null,
 });
 
-const log = (where: string, err: unknown) => console.error(`[realtime] ${where}:`, err instanceof Error ? err.message : err);
+const log = (where: string, err: unknown) => structured.error(`realtime.${where}`, { error: err instanceof Error ? err.message : String(err) });
+
+/** Direct (non-pooled) URL for the LISTEN connection. */
+export const listenUrl = () => process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
+/** Shows up in pg_stat_activity, one row per server process. */
+export const listenerAppName = () => `ostel-listen:${process.env.OSTEL_ROLE ?? "web"}:${process.pid}`;
 
 async function connect() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  const client = new Client({ connectionString: listenUrl(), application_name: listenerAppName(), keepAlive: true });
   await client.connect();
   return client;
+}
+
+/** Live numbers for /api/health and the load tests. */
+export function realtimeStats() {
+  let conversationListeners = 0;
+  let workspaceListeners = 0;
+  for (const set of state.conversations.values()) conversationListeners += set.size;
+  for (const set of state.workspaces.values()) workspaceListeners += set.size;
+  return { listening: !!state.listener, conversationListeners, workspaceListeners, heartbeatStreams: state.beats.size };
 }
 
 /** Resolves once this process is LISTENing. SSE routes await it before replaying history. */
@@ -98,7 +117,8 @@ function emit<T>(set: Set<Listener<T>> | undefined, event: T) {
   }
 }
 
-async function workspaceOf(conversationId: string) {
+/** Workspace of a conversation, cached in memory (it never changes). */
+export async function workspaceOf(conversationId: string) {
   const cached = state.workspaceOf.get(conversationId);
   if (cached) return cached;
   const row = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true } });
@@ -111,21 +131,7 @@ async function workspaceOf(conversationId: string) {
 async function notify(env: Envelope) {
   const payloads = encodeEnvelope(env);
   if (!payloads.length) return log("notify", "event too large, dropped");
-  state.publisher ??= connect().then((client) => {
-    const reset = () => {
-      state.publisher = null;
-      void client.end().catch(() => {});
-    };
-    client.on("error", reset);
-    return client;
-  });
-  try {
-    const client = await state.publisher;
-    for (const p of payloads) await client.query("SELECT pg_notify($1, $2)", [CHANNEL, p]);
-  } catch (err) {
-    state.publisher = null;
-    throw err;
-  }
+  for (const p of payloads) await db.$executeRaw`SELECT pg_notify(${CHANNEL}, ${p})`;
 }
 
 function enqueue(task: () => Promise<unknown>) {
@@ -166,3 +172,46 @@ export const subscribe = (conversationId: string, fn: Listener<ConversationEvent
 /** Every conversation event plus list summaries for a workspace (inbox SSE). */
 export const subscribeWorkspace = (workspaceId: string, fn: Listener<InboxEvent>, onReset?: () => void) =>
   add(state.workspaces, workspaceId, fn, onReset);
+
+export const HEARTBEAT_MS = 25_000;
+
+/**
+ * One shared 25s timer for every SSE stream in this process (instead of a timer per stream).
+ * Returns an unsubscribe function.
+ */
+export function onHeartbeat(fn: () => void) {
+  state.beats.add(fn);
+  state.beatTimer ??= setInterval(() => {
+    for (const beat of [...state.beats]) {
+      try {
+        beat();
+      } catch {}
+    }
+  }, HEARTBEAT_MS);
+  return () => {
+    state.beats.delete(fn);
+    if (!state.beats.size && state.beatTimer) {
+      clearInterval(state.beatTimer);
+      state.beatTimer = null;
+    }
+  };
+}
+
+const frames = new WeakMap<object, Map<string, Uint8Array>>();
+const encoder = new TextEncoder();
+
+/**
+ * One SSE frame per event, serialized once: the same event object reaches every stream in this
+ * process, so 200 agents cost one JSON.stringify + encode instead of 200.
+ */
+export function sseFrame(event: { type: string }, id?: string): Uint8Array {
+  let byId = frames.get(event);
+  if (!byId) frames.set(event, (byId = new Map()));
+  const key = id ?? "";
+  let frame = byId.get(key);
+  if (!frame) {
+    frame = encoder.encode(`${id ? `id: ${id}\n` : ""}event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    byId.set(key, frame);
+  }
+  return frame;
+}

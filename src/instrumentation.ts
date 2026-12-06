@@ -1,29 +1,26 @@
+import type { Instrumentation } from "next";
+
+// Background jobs run in the separate worker process (`npm run worker`). OSTEL_WORKER=inline runs
+// them inside the web server instead (handy for a single-process dev setup or tiny deploys);
+// in development that is the default unless OSTEL_WORKER=off.
 export async function register() {
-  // One in-process worker polls the jobs table. Set OSTEL_WORKER=off on extra web replicas if you only want one.
-  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.OSTEL_WORKER === "off") return;
-  const [{ startWorker }, { jobHandlers }, { sendEscalationAlerts, deliverAlert }, { deliverSms }, { sendEmailReply }, reports] = await Promise.all([
-    import("./lib/jobs"),
-    import("./lib/knowledge/indexer"),
-    import("./lib/alerts"),
-    import("./lib/agency/sms"),
-    import("./lib/email-channel"),
-    import("./lib/agency/reports"),
-  ]);
-  const weekly = await import("./lib/weekly");
-  const events = await import("./lib/api/events");
-  const push = await import("./lib/push/push");
-  startWorker({
-    ...jobHandlers,
-    notify_escalation: sendEscalationAlerts,
-    deliver_alert: deliverAlert,
-    deliver_sms: deliverSms,
-    email_reply: sendEmailReply,
-    client_report: reports.sendClientReport,
-    weekly_summary: weekly.sendWeeklySummary,
-    deliver_event: events.deliverEvent,
-    notify_push: push.fanOutPush,
-    deliver_push: (p) => push.deliverPush(p),
-  });
-  reports.startReportScheduler();
-  weekly.startWeeklyScheduler();
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const mode = process.env.OSTEL_WORKER ?? (process.env.NODE_ENV === "production" ? "off" : "inline");
+  if (mode !== "inline") return;
+  const [{ startWorker }, { loadJobHandlers, startSchedulers, workerOptions }] = await Promise.all([import("./lib/jobs"), import("./lib/worker/handlers")]);
+  startWorker(await loadJobHandlers(), workerOptions());
+  await startSchedulers();
 }
+
+export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { log } = await import("./lib/log");
+  log.error("request.error", {
+    error: err instanceof Error ? err.message : String(err),
+    digest: (err as { digest?: string }).digest,
+    method: request.method,
+    path: request.path.split("?")[0],
+    route: context.routePath,
+    kind: context.routeType,
+  });
+};

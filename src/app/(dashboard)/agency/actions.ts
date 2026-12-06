@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { purgeWidgetConfig } from "@/lib/widget-config-cache";
 import { z } from "zod";
 import { requireRole, getCurrentWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -96,6 +97,7 @@ export async function saveBrand(_: FormState, form: FormData): Promise<FormState
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const d = parsed.data;
   await db.workspace.update({ where: { id: workspace.id }, data: { brandName: d.brandName || null, brandLogoUrl: d.brandLogoUrl || null, brandColor: d.brandColor || null } });
+  purgeWidgetConfig();
   revalidatePath("/", "layout");
   return { ok: "Brand saved." };
 }

@@ -17,10 +17,13 @@ ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
+COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/node_modules/prisma ./node_modules/prisma
 COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=build /app/node_modules/dotenv ./node_modules/dotenv
 EXPOSE 3000
-CMD ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy && node server.js"]
+# One image, two services: OSTEL_ROLE=web (default) migrates and serves; OSTEL_ROLE=worker runs
+# background jobs (crawls, indexing, emails, reports, webhooks). Migrations use DIRECT_DATABASE_URL.
+CMD ["sh", "-c", "if [ \"$OSTEL_ROLE\" = worker ]; then exec node --enable-source-maps dist/worker.mjs; else node node_modules/prisma/build/index.js migrate deploy && exec node server.js; fi"]

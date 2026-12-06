@@ -40,7 +40,9 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Postgres URL. Must allow session-level `LISTEN` (direct connection or a **session-mode** pooler, not a transaction pooler). |
+| `DATABASE_URL` | yes | Postgres URL for app queries. In production use the **pooled** URL (Neon `-pooler` host, or PgBouncer in transaction mode). Locally, the plain URL. |
+| `DIRECT_DATABASE_URL` | prod | **Direct** (non-pooled) URL. Used for migrations (`prisma migrate deploy`), backups, and the one realtime `LISTEN` connection each server process keeps (LISTEN doesn't work through a transaction pooler). Unset = `DATABASE_URL` is used for everything (fine when that is already direct). |
+| `DATABASE_POOL_MAX` | no | Connections each process keeps open to `DATABASE_URL` (default 10). Total ≈ (web + worker processes) × this + 1 listener per process. |
 | `APP_URL` | yes | Public base URL, no trailing slash, e.g. `https://ostel.thalorlabs.app`. Used for links, OAuth callback, Stripe return URLs and CSRF checks. |
 | `ENCRYPTION_KEY` | yes | 32 random bytes, base64. Encrypts stored AI keys and webhook secrets (AES-256-GCM). |
 | `ENCRYPTION_KEY_VERSION` | no | Current key version (default 1). To rotate: bump it, put the new key in `ENCRYPTION_KEY`, keep the old one as `ENCRYPTION_KEY_V<old>` until every credential is re-saved. |
@@ -56,7 +58,12 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 | `DEMO_WIDGET_KEY` | no | Public key of the widget shown live on the landing page. Unset in production = no demo. |
 | `DEMO_DAILY_BUDGET_USD` | no | Landing "Try it on your website" demo: global AI spend cap per UTC day, in USD (default `1.00`). The demo uses `PLATFORM_OPENROUTER_KEY` and is hidden without it. Limits: 1 demo per IP per day, 5 questions, 500 output tokens per answer. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for phone push | Web Push for the installable phone inbox. Generate the pair once with `node scripts/vapid-keys.mjs`; subject is `mailto:you@yourdomain` or an https URL. Keep the same keys forever (changing them drops every device's subscription). Unset = the Settings toggle says push isn't set up. |
-| `OSTEL_WORKER` | no | Background jobs run inside the web server; set `off` on extra replicas. |
+| `OSTEL_ROLE` | no | `web` (default) or `worker`. The Docker image runs the web server, or with `worker` the background worker (`dist/worker.mjs`). |
+| `OSTEL_WORKER` | no | Where jobs run. Production default `off`: jobs run only in the separate worker service. `inline` runs them inside the web server too (single-process setups). In development the default is `inline`; set `off` and run `npm run worker` to mirror production. |
+| `WORKER_CONCURRENCY` | no | Jobs the worker runs at once (default 4). |
+| `WORKER_CRAWL_SLOTS` | no | How many of those slots crawls/indexing may take (default 2), so alerts and webhooks never wait behind a big crawl. Crawls are also limited to one at a time per workspace. |
+| `SENTRY_DSN` | no | Server + browser errors to Sentry (plain HTTP, no SDK; messages and fields redacted, max 30 events/min per process). Unset = structured logs only. |
+| `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_PREFIX`, `BACKUP_KEEP_DAYS`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | backups | For `scripts/backup.sh` only (see "Backups"). |
 | `TRUSTED_IP_HEADER` | no | Header holding the real client IP, for rate limits. Default: `x-real-ip`, else the last `x-forwarded-for` hop (right for Railway, Render and Vercel). Behind Cloudflare's proxy set `cf-connecting-ip`. |
 | `ALLOW_PRIVATE_CRAWL` | dev only | `1` lets the crawler and webhooks reach localhost/private IPs. Never set in production. |
 | `STRIPE_PRICE_AGENCY` | Agency | Price id of the $249/mo Agency price. Agency checkout appears when set. |
@@ -75,7 +82,7 @@ Checks: `npm run typecheck && npm run lint && npm test && npm run build`. `npm r
 ## External services
 
 ### Postgres + pgvector (Neon or any Postgres)
-- **Neon:** create a project (Postgres 16), then run `CREATE EXTENSION IF NOT EXISTS vector;` once (the migration also does it). Use the **direct** connection string (no `-pooler` in the host) for `DATABASE_URL`: realtime needs `LISTEN/NOTIFY` on a session connection.
+- **Neon:** create a project (Postgres 16), then run `CREATE EXTENSION IF NOT EXISTS vector;` once (the migration also does it). Set `DATABASE_URL` to the **pooled** connection string (host contains `-pooler`) and `DIRECT_DATABASE_URL` to the **direct** one (same without `-pooler`). App queries go through the pooler; migrations, backups and each process's single realtime `LISTEN` connection use the direct URL.
 - **Railway / self-hosted:** any Postgres with pgvector (Railway's "pgvector" template works).
 - Migrations run automatically when the Docker container starts (`prisma migrate deploy`).
 
@@ -108,15 +115,39 @@ Add and verify the sending domain (e.g. `ostel.thalorlabs.app`) with the SPF/DKI
 docker build -t ostel .
 docker run -p 3000:3000 --env-file .env ostel
 ```
-The image runs `prisma migrate deploy` and then the standalone Next server on port 3000. On **Railway**: New project → Deploy from GitHub (it picks up the Dockerfile) → add a pgvector Postgres → set the env vars above → add the custom domain. Run **one** web instance (rate limits and AI generation are per process); if you add replicas, set `OSTEL_WORKER=off` on all but one.
+The image runs `prisma migrate deploy` and then the standalone Next server on port 3000. With `OSTEL_ROLE=worker` the same image runs the background worker instead (crawling, indexing, alert/report/weekly emails, SMS, pushes, webhook deliveries).
+
+On **Railway**: New project → Deploy from GitHub (it picks up the Dockerfile) → add a pgvector Postgres → set the env vars above → add the custom domain. Then add a **second service from the same repo** named `worker`, with the same variables plus `OSTEL_ROLE=worker` (no domain, no healthcheck path). Run one web instance to start with (rate limits and the widget config cache are per process); replicas work because realtime fans out through Postgres. Health check path for the web service: `/api/health`.
+
+Locally: `npm run dev` (jobs inline) or `OSTEL_WORKER=off npm run dev` + `npm run worker` (like production).
+
+### Monitoring
+- `GET /api/health` → `200 {"ok":true,…}` when the database answers and a worker sent a heartbeat in the last 60 s; `503` otherwise (body says which part is down: `db`, `worker`, plus queued jobs and dead-lettered jobs in the last 24 h).
+- **Uptime check:** Better Stack (free: 10 monitors, 3-min checks) or UptimeRobot (free: 50 monitors, 5-min checks) → new HTTP monitor on `https://ostel.thalorlabs.app/api/health`, alert when the status isn't 200, notify by email + phone push (their mobile apps). Add a second keyword monitor on `/` if you want the landing page checked too.
+- **Logs** are one JSON line per event (`{"t","level","event","role",…}`) with API keys and tokens redacted; Railway's log search filters on them (e.g. `@level:error`, `job.dead`).
+- **Errors:** set `SENTRY_DSN` (Sentry free tier) for server request errors, worker failures, dead jobs and browser errors from the error pages.
+- **Jobs:** failed jobs retry 5 times with back-off (30 s → 1 h, jittered); then they become `DEAD` and stay in the `Job` table for inspection. Requeue one with `UPDATE "Job" SET status='QUEUED', attempts=0, "runAt"=now() WHERE id='…';`.
+
+### Backups
+Railway and Neon both keep their own backups/point-in-time restore — turn those on first. For an independent daily copy, `scripts/backup.sh` runs `pg_dump` (custom format) against `DIRECT_DATABASE_URL`, checks the dump can be read, and uploads it to any S3-compatible bucket (Cloudflare R2 has a free tier: create a bucket + API token, `BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com`, `AWS_DEFAULT_REGION=auto`). Dumps older than `BACKUP_KEEP_DAYS` (30) are pruned. Run it daily from a Railway cron service (`0 7 * * *`, image `postgres:16` + aws CLI, or a GitHub Action).
+
+**Restore test (monthly):** download the newest dump, `createdb ostel_restore && pg_restore --no-owner --dbname=ostel_restore ostel-<date>.dump`, then `psql ostel_restore -c 'select count(*) from "Workspace"'`. Never restore over production; point a fresh database at the dump and switch `DATABASE_URL`/`DIRECT_DATABASE_URL` if you ever need to roll back.
 
 ### Vercel Pro
-Works, with caveats: SSE streams are capped by the function duration limit (clients reconnect and resume automatically), and the in-process job worker only runs while an instance is alive, so knowledge indexing and alert emails are slower. A single always-on Node server is the recommended target.
+Works, with caveats: SSE streams are capped by the function duration limit (clients reconnect and resume automatically), and the worker must run somewhere always-on (e.g. the Docker image with `OSTEL_ROLE=worker` on Railway/Fly). A single always-on Node server plus a worker service is the recommended target.
 
 ### Cloudflare DNS for `ostel.thalorlabs.app`
 1. In the `thalorlabs.app` zone add `CNAME ostel → <your host's target>` (Railway/Render/Vercel show it when you add the custom domain).
 2. Either keep it **DNS only** (grey cloud) until the host has issued its certificate, or proxy it (orange cloud) with SSL mode **Full (strict)**. If proxied, set `TRUSTED_IP_HEADER=cf-connecting-ip` and make sure SSE isn't buffered (Cloudflare streams `text/event-stream` by default).
 3. Set `APP_URL=https://ostel.thalorlabs.app`.
+
+**CDN + cache rules (when proxied):**
+- Leave Cloudflare's default "cache static files only" behavior on; the app sends the right headers: `/_next/static/*` and `/widget.<hash>.js` are `immutable` for a year, `/widget.js` (the stable install URL) is 5 minutes (`s-maxage=300`, so a deploy reaches every site within ~5 minutes), icons/images a day (a week at the edge).
+- Cloudflare caches `.js` files by default and follows these headers. Optionally make it explicit with a **Cache Rule**: URI path starts with `/widget.` → Eligible for cache, Edge TTL "Use cache-control header if present".
+- Add a **Cache Rule** "Bypass cache" for `/api/*`, `/sw.js` and `/manifest.webmanifest` (SSE, per-origin CORS, the service worker must update promptly).
+- The widget config endpoint (`/api/public/widget/<key>/config`) is cached **in the app** for 60 s (purged when the widget or brand is saved) and in the visitor's browser for 60 s (`private`); it's never cached at the edge because its CORS header differs per site.
+- Speed → Optimization: leave Auto Minify off for JS (the widget is already minified) and keep Rocket Loader **off** (it rewrites customer-facing scripts).
+- After a deploy, nothing needs purging: hashed files change name, `/widget.js` expires within 5 minutes. To force it: Caching → Purge → Custom purge → `https://ostel.thalorlabs.app/widget.js`.
 
 ## Installing the widget
 ```html

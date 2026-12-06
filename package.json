@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "npm run widget",
     "dev": "next dev",
-    "build": "prisma generate && npm run widget && next build",
+    "build": "prisma generate && npm run widget && npm run worker:build && next build",
     "start": "next start",
     "typecheck": "prisma generate >/dev/null && tsc --noEmit",
     "lint": "eslint .",
@@ -15,7 +15,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "widget": "node scripts/build-widget.mjs"
+    "widget": "node scripts/build-widget.mjs",
+    "worker:build": "node scripts/build-worker.mjs",
+    "worker": "npm run worker:build && node --env-file-if-exists=.env --enable-source-maps dist/worker.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

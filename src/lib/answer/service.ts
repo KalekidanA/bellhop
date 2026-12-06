@@ -12,7 +12,7 @@ import { retrieve } from "@/lib/knowledge/retrieve";
 import { markUnanswered } from "@/lib/unanswered";
 import { notifyEscalation, notifyOfflineIfNobodyHere } from "@/lib/alerts";
 import { publishConversationSummary } from "@/lib/inbox";
-import { publish } from "@/lib/realtime/bus";
+import { publish, workspaceOf } from "@/lib/realtime/bus";
 import { messageSelect, toPublicMessage } from "@/lib/messages";
 import { emitConversationEvent, emitMessageEvent } from "@/lib/api/events";
 import { notifyPush } from "@/lib/push/push";
@@ -46,8 +46,8 @@ async function addMessage(conversationId: string, data: Omit<Prisma.MessageUnche
   if (data.sender !== "VISITOR") await db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
   await publishConversationSummary(conversationId);
   if (data.sender !== "SYSTEM") {
-    const convo = await db.conversation.findUnique({ where: { id: conversationId }, select: { workspaceId: true } });
-    if (convo) await emitMessageEvent(convo.workspaceId, row.id);
+    const workspaceId = await workspaceOf(conversationId);
+    if (workspaceId) await emitMessageEvent(workspaceId, row.id);
   }
   return message;
 }

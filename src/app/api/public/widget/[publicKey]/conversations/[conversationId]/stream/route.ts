@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { loadPublicWidget, preflight, rateLimit, VISITOR_ID } from "@/lib/public-widget";
 import { listPublicMessages } from "@/lib/answer/service";
-import { realtimeReady, subscribe, type ConversationEvent } from "@/lib/realtime/bus";
+import { onHeartbeat, realtimeReady, sseFrame, subscribe, type ConversationEvent } from "@/lib/realtime/bus";
 
-const HEARTBEAT_MS = 25_000;
+const PING = new TextEncoder().encode(": ping\n\n");
 
 export async function OPTIONS(req: Request, ctx: { params: Promise<{ publicKey: string }> }) {
   return preflight(req, (await ctx.params).publicKey);
@@ -38,7 +38,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
     async start(controller) {
       const send = (event: ConversationEvent | { type: "ready"; status: string }, id?: string) => {
         try {
-          controller.enqueue(encoder.encode(`${id ? `id: ${id}\n` : ""}event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`));
+          controller.enqueue(sseFrame(event, id));
         } catch {
           cleanup();
         }
@@ -61,15 +61,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ publicKey: stri
       };
       // If the LISTEN connection drops, close: the client reconnects and resumes from Last-Event-ID.
       const unsubscribe = subscribe(convo.id, (e) => (buffer ? buffer.push(e) : forward(e)), close);
-      const ping = setInterval(() => {
+      const stopPing = onHeartbeat(() => {
         try {
-          controller.enqueue(encoder.encode(": ping\n\n"));
+          controller.enqueue(PING);
         } catch {
           cleanup();
         }
-      }, HEARTBEAT_MS);
+      });
       cleanup = () => {
-        clearInterval(ping);
+        stopPing();
         unsubscribe();
       };
       req.signal.addEventListener("abort", close);

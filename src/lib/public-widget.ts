@@ -30,6 +30,13 @@ export async function preflight(req: Request, publicKey: string) {
   return new Response(null, { status: 204, headers: w ? corsHeaders(req.headers.get("origin"), w.allowedOrigins) : {} });
 }
 
+/** Our own app is always allowed; otherwise a non-empty allowedOrigins must list the origin. */
+export function originAllowed(origin: string | null, allowed: string[]) {
+  return !origin || origin === new URL(appUrl()).origin || !allowed.length || allowed.includes(origin);
+}
+
+export const originRejected = () => NextResponse.json({ error: "This site isn't allowed to use this widget." }, { status: 403 });
+
 /** Looks up a widget by public key; rejects origins outside a non-empty allowedOrigins (our own app is always allowed). */
 export async function loadPublicWidget(publicKey: string, req: Request) {
   if (publicKey.length > 64) return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
@@ -45,10 +52,7 @@ export async function loadPublicWidget(publicKey: string, req: Request) {
     return { error: NextResponse.json({ error: "Unknown widget." }, { status: 404 }) };
   }
   const origin = req.headers.get("origin");
-  const own = new URL(appUrl()).origin;
-  if (origin && origin !== own && widget.allowedOrigins.length && !widget.allowedOrigins.includes(origin)) {
-    return { error: NextResponse.json({ error: "This site isn't allowed to use this widget." }, { status: 403 }) };
-  }
+  if (!originAllowed(origin, widget.allowedOrigins)) return { error: originRejected() };
   const cors = corsHeaders(origin, widget.allowedOrigins);
   if (widget.workspace.agencyId) {
     const agency = await agencyContextFor(widget.workspaceId);

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { purgeWidgetConfig } from "@/lib/widget-config-cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -63,6 +64,7 @@ export async function updateWidget(_: FormState, form: FormData): Promise<FormSt
     data: { ...data, allowedOrigins: origins, primaryColor: data.primaryColor.toUpperCase(), showBadge: showBadge || !getPlanLimits(workspace).removeBadge },
   });
   if (!count) return { error: "Widget not found." };
+  purgeWidgetConfig();
   revalidatePath("/widget");
   return { ok: "Widget saved." };
 }
@@ -72,6 +74,7 @@ export async function addWidget(): Promise<FormState> {
   const count = await db.widget.count({ where: { workspaceId: workspace.id } });
   if (!canAddWidget(getPlanLimits(workspace), count)) return { error: "The Free plan includes 1 widget. Upgrade to Pro for unlimited widgets." };
   await db.widget.create({ data: { workspaceId: workspace.id, publicKey: widgetPublicKey(), name: `Website ${count + 1}` } });
+  purgeWidgetConfig();
   revalidatePath("/widget");
   return { ok: "Widget added." };
 }
@@ -84,6 +87,7 @@ export async function deleteWidget(_: FormState, form: FormData): Promise<FormSt
   if (count <= 1) return { error: "Keep at least one widget." };
   const { count: deleted } = await db.widget.deleteMany({ where: { id: id.data, workspaceId: workspace.id } });
   if (!deleted) return { error: "Widget not found." };
+  purgeWidgetConfig();
   revalidatePath("/widget");
   return { ok: "Widget deleted." };
 }
@@ -97,6 +101,7 @@ export async function applyStarterTemplate(_: FormState, form: FormData): Promis
   const widget = await db.widget.findFirst({ where: { id: widgetId.data, workspaceId: workspace.id } });
   if (!widget) return { error: "Widget not found." };
   await db.widget.update({ where: { id: widget.id }, data: applyStarter(widget, starter, "replace") });
+  purgeWidgetConfig();
   revalidatePath("/widget");
   return { ok: `Template "${starter.label}" applied. Change anything you like below.` };
 }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { customHostFor } from "@/lib/agency/custom-host";
 import { DoorMark, Logo } from "@/components/logo";
 import { getDemoWidgetKey } from "@/lib/demo/widget-key";
+import { widgetScriptPath } from "@/lib/widget-asset";
 import { foundingConfigured, foundingOffer } from "@/lib/billing/stripe";
 import { foundingLimit } from "@/lib/billing/founding";
 import { PLAN_LABEL, PLAN_PRICE } from "@/lib/plan";
@@ -299,7 +300,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <span>ostel.thalorlabs.app</span>
       </footer>
 
-      {demoKey && <Script src="/widget.js" data-key={demoKey} strategy="afterInteractive" />}
+      {demoKey && <Script src={widgetScriptPath()} data-key={demoKey} strategy="afterInteractive" />}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 "use client";
 
+import { useReportError } from "@/components/report-error";
+
 export default function DashboardError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useReportError(error);
   return (
     <div className="mx-auto max-w-md py-20 text-center">
       <h1 className="text-3xl">Something slipped.</h1>
